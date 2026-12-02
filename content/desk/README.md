@@ -1,18 +1,26 @@
 # Desk items
 
-Godot renders the wooden worktop, mats, monitor stands and Blender props in one perspective view. The window, monitor and mushroom lamp illuminate the same 3D surfaces. The catalogue uses transparent PNG thumbnails, and custom PNG/SVG props keep their uploaded images.
+Godot renders the oak worktop, mats, monitor stands and the Blender-modelled props in one perspective view, all in the toon look (`shaders/toon.gdshader`, outlines, palette colours; see `docs/ART_DIRECTION.md`). One time-of-day preset (`scripts/room/lighting.gd`) lights the desk, the wall and the city in the window. Custom PNG/SVG props keep their uploaded images.
 
-The window uses `content/models/room/city.glb` and `shaders/city_facade.gdshader`. The shader shades façades and lights office windows based on the game clock. The Blender day, dusk and night renders are available as a fallback.
+The window uses `content/models/room/city.glb` and `shaders/city_facade.gdshader`, driven by the same preset.
 
-Rebuild everything:
+The catalogue thumbnails (`content/desk/<id>.png`) are rendered by Godot with the same shader and lighting, so the tray and Shoply show exactly what lands on the desk. They keep the pixel sizes listed in `render_sizes.json`. To re-render them (and `content/web/editorial.png`), import a copy of the project once and run the render scene with a window:
+
+```
+godot --headless --path <copy> --editor --quit
+godot --path <copy> res://tools/render_toon.tscn -- <out_dir>
+```
+
+then copy `<out_dir>/desk/*.png` to `content/desk/` and `<out_dir>/editorial.png` to `content/web/`.
+
+The 3D models themselves still come from Blender:
 
 ```
 blender -b --factory-startup --python tools/blender/desk_models.py -- content/models/desk build/desk_renders
 blender -b --factory-startup --python tools/blender/city_window.py -- build/city_renders content/models/room
-python tools/blender/finish_desk_assets.py
 ```
 
-To rebuild a specific model and its thumbnail, pass its item ID after the directories to `desk_models.py`, then pass the same ID to `finish_desk_assets.py`.
+(`finish_desk_assets.py` and the Blender thumbnail renders are no longer used for the catalogue.)
 
 ## Decorating mode
 

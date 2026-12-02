@@ -3,7 +3,6 @@ extends Control
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const DeskItems := preload("res://scripts/room/desk_items.gd")
-const GOLD := Color("f4c95d")
 const SETS := [
 	{"keyboard": "kb_basic", "mouse": "mouse_basic", "mug": "mug_black", "plant": "plant_fern", "mat": "mat_none"},
 	{"keyboard": "kb_white", "mouse": "mouse_white", "mug": "mug_white", "plant": "plant_snake", "mat": "mat_navy"},
@@ -32,9 +31,11 @@ var _selection: Label
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if theme == null:
+		theme = UITheme.build()  # it lives on its own CanvasLayer, outside the game's themed tree
 	# Top bar.
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", UITheme.box(Color(0.06, 0.07, 0.09, 0.92), 12, Color(GOLD, 0.35), 12))
+	top.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.RAISED, 0.96), 12, UITheme.ACCENT, 12))
 	_pin(top, 0.0, 14.0)
 	top.custom_minimum_size = Vector2(700, 0)
 	add_child(top)
@@ -42,7 +43,7 @@ func _ready() -> void:
 	top.add_child(row)
 	var titles := UITheme.vbox(2)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(UITheme.bold(Game.L("책상 꾸미기", "Decorate your desk"), 16, GOLD))
+	titles.add_child(UITheme.bold(Game.L("책상 꾸미기", "Decorate your desk"), 16, UITheme.INK))
 	_status = UITheme.label(Game.L("소품을 놓고 Q / E로 방향을 바꿔 보세요.", "Drag in a prop. Press Q / E to turn it."), 12, UITheme.TEXT2)
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	titles.add_child(_status)
@@ -66,7 +67,7 @@ func _ready() -> void:
 	# Bottom tray: the whole collection.
 	_tray_panel = PanelContainer.new()
 	_tray_panel.custom_minimum_size.x = minf(1090.0, get_viewport_rect().size.x - 40.0)
-	_tray_panel.add_theme_stylebox_override("panel", UITheme.box(Color(0.06, 0.07, 0.09, 0.92), 12, Color(1, 1, 1, 0.08), 10))
+	_tray_panel.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.RAISED, 0.96), 12, UITheme.LINE, 10))
 	_pin(_tray_panel, 0.0, 100.0)   # over the monitor: the front of the desk stays free for toys
 	add_child(_tray_panel)
 	var tv := UITheme.vbox(6)
@@ -84,7 +85,7 @@ func _ready() -> void:
 	_count = UITheme.label("", 12, UITheme.MUTED)
 	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	controls.add_child(_count)
-	_selection = UITheme.label("", 12, GOLD)
+	_selection = UITheme.label("", 12, UITheme.ACCENT)
 	controls.add_child(_selection)
 	_left = UITheme.button("↶ 15°")
 	_left.tooltip_text = Game.L("왼쪽으로 돌리기 (Q)", "Rotate left (Q)")
@@ -155,7 +156,7 @@ func _toy_tile(it: Dictionary) -> Control:
 	var decor: bool = it["slot"] == "decor"
 	var on_desk: bool = DeskItems.is_placed(String(it["id"])) if decor else DeskItems.equipped(it["slot"]).get("id") == it["id"]
 	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", UITheme.box(Color(1, 1, 1, 0.06 if open else 0.02), 8, GOLD if on_desk else Color(1, 1, 1, 0.08), 6))
+	tile.add_theme_stylebox_override("panel", UITheme.box(UITheme.wash(0.05 if open else 0.02), 8, UITheme.ACCENT if on_desk else UITheme.LINE, 6))
 	tile.custom_minimum_size = Vector2(110, 92)
 	tile.tooltip_text = Game.tx(it["name"]) + ("" if open else "\n🔒 " + DeskItems.lock_reason(it))
 	tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if open else Control.CURSOR_HELP
@@ -202,7 +203,7 @@ func _toy_tile(it: Dictionary) -> Control:
 
 func _say(text: String) -> void:
 	_status.text = text
-	_status.add_theme_color_override("font_color", GOLD)
+	_status.add_theme_color_override("font_color", UITheme.ACCENT)
 
 
 func _begin(id: String, from_tray: bool) -> void:

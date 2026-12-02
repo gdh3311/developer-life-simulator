@@ -186,6 +186,12 @@ static func palette_color(c: Color) -> Color:
 ## A toon material with the given colour, optionally with an outline pass.
 ## Imported prop colours (base given) are pulled toward the palette.
 func _toon_material(color: Color, outline: bool, base: BaseMaterial3D = null) -> ShaderMaterial:
+	return toon_material(color, outline, base, _outlines)
+
+
+## Static so the art render tool (tools/render_toon.gd) makes exactly the same materials.
+## Outline passes are appended to `outlines` so their brightness can follow the time of day.
+static func toon_material(color: Color, outline: bool, base: BaseMaterial3D = null, outlines: Array = []) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = TOON
 	if base != null:
@@ -213,14 +219,17 @@ func _toon_material(color: Color, outline: bool, base: BaseMaterial3D = null) ->
 		o.shader = OUTLINE
 		o.set_shader_parameter("color", Color(color.darkened(0.6), 1.0))
 		m.next_pass = o
-		_outlines.append(o)
+		outlines.append(o)
 	return m
 
 
 ## Gives a prop toon versions of its imported materials. Transparent surfaces (glass) keep theirs.
 func _style_instance(key: String) -> void:
-	var outline := key != "mat"
-	for mesh: MeshInstance3D in (_instances[key]["pivot"] as Node).find_children("*", "MeshInstance3D", true, false):
+	style_tree(_instances[key]["pivot"], key != "mat", _toon_cache, _outlines)
+
+
+static func style_tree(root: Node, outline: bool, cache: Dictionary, outlines: Array = []) -> void:
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.get_surface_override_material_count():
 			var original := mesh.get_active_material(i)
 			if not original is BaseMaterial3D:
@@ -229,9 +238,9 @@ func _style_instance(key: String) -> void:
 			if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and base.albedo_color.a < 0.99:
 				continue
 			var cache_key := "%d:%s" % [base.get_instance_id(), outline]
-			if not _toon_cache.has(cache_key):
-				_toon_cache[cache_key] = _toon_material(base.albedo_color, outline, base)
-			mesh.set_surface_override_material(i, _toon_cache[cache_key])
+			if not cache.has(cache_key):
+				cache[cache_key] = toon_material(base.albedo_color, outline, base, outlines)
+			mesh.set_surface_override_material(i, cache[cache_key])
 
 
 func sync(slots: Array, placements: Array, tier: int) -> void:
