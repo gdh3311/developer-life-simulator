@@ -53,9 +53,10 @@ func _run() -> void:
 	var shown: float = _main.SCREEN.x * _main._rig.scale.x
 	check(shown >= 1250.0 and shown <= 1400.0, "the main monitor leaves room for the desk and surroundings")
 	var worktop: Array[Node] = _main._room._models.find_children("*", "MeshInstance3D", false, false)
+	var models = _main._room._models
 	check(worktop.any(func(piece: MeshInstance3D) -> bool:
-		return piece.mesh is PlaneMesh and piece.material_override.albedo_texture == _main._room._models.WALNUT),
-		"the perspective worktop uses the walnut material")
+		return piece.mesh is PlaneMesh and piece.material_override is ShaderMaterial and piece.material_override.shader == models.TOON),
+		"the perspective worktop uses the toon oak material")
 	await capture("desk_intern")
 
 	check((await Workspace.prepare())["ok"], "the test desk mounts its isolated company repository")

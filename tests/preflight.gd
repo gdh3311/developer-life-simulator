@@ -20,6 +20,7 @@ const Tickets := preload("res://tests/tickets_test.gd")
 const EvidenceQA := preload("res://tests/evidence_test.gd")
 const NpcPrQA := preload("res://tests/npc_pr_test.gd")
 const DelegationQA := preload("res://tests/delegation_test.gd")
+const ArtQA := preload("res://tests/art_test.gd")
 const MainScene := preload("res://scenes/main.tscn")
 
 

@@ -1,10 +1,26 @@
 extends SubViewport
 ## The desktop, mat, stands and props share one perspective camera and receive the same lights.
+## Everything wears the toon look (docs/ART_DIRECTION.md): toon shader, outlines, palette colours,
+## and one time-of-day preset from scripts/room/lighting.gd for the lights and the shadow tint.
 
 const DeskItems := preload("res://scripts/room/desk_items.gd")
+const Lighting := preload("res://scripts/room/lighting.gd")
+const TOON := preload("res://shaders/toon.gdshader")
+const OUTLINE := preload("res://shaders/toon_outline.gdshader")
 const AREA := Rect2(-260, 420, 2440, 1080)
 const MODEL_DIR := "res://content/models/desk/"
-const WALNUT := preload("res://content/desk/walnut-surface.png")
+## World palette (docs/ART_DIRECTION.md 4.2).
+const INK := Color("23262e")
+const GRAPHITE := Color("474d5c")
+const FOG := Color("b7bfcb")
+const PAPER := Color("f2ece2")
+const OAK := Color("c4945f")
+const OAK_EDGE := Color("9a6e45")
+const SAGE := Color("8daa8a")
+const CORAL := Color("ff6b4a")
+const PALETTE := [INK, GRAPHITE, FOG, PAPER, OAK, SAGE, CORAL]
+## How far a prop's own colour moves toward its nearest palette shade (1 = exactly the palette).
+const SNAP := 0.65
 const TOP := Rect2(-0.87, -0.37, 1.74, 0.555)
 const PLACEMENT := Rect2(-0.77, -0.295, 1.54, 0.445)
 const SLOT_POS := {"keyboard": Vector2(0, 0.028), "mouse": Vector2(0.343, 0.042),
@@ -13,16 +29,19 @@ const SLOT_SCALE := {"keyboard": 1.15, "mouse": 0.91, "mug": 0.73, "plant": 0.80
 
 var _camera: Camera3D
 var _props: Node3D
-var _fill: DirectionalLight3D
 var _window: DirectionalLight3D
 var _lamp: OmniLight3D
 var _monitor_light: OmniLight3D
 var _ambience: Environment
 var _side_stand: Node3D
 var _nameplate: Label3D
+var _plate: Array = []       # nameplate [face, border] materials, restyled by rank
 var _mat_height := 0.002
 var _instances := {}
 var _scenes := {}
+var _toon_cache := {}        # original material id -> toon ShaderMaterial
+var _outlines: Array = []    # every outline pass, dimmed at night
+static var _shades: Array = []
 
 
 func _ready() -> void:
@@ -33,8 +52,6 @@ func _ready() -> void:
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_ambience = Environment.new()
 	_ambience.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_ambience.ambient_light_color = Color("ccd8ed")
-	_ambience.ambient_light_energy = 0.45
 	var environment := WorldEnvironment.new()
 	environment.environment = _ambience
 	add_child(environment)
@@ -50,65 +67,58 @@ func _ready() -> void:
 	_props = Node3D.new()
 	add_child(_props)
 	_build_worktop()
-	_window = _key_light(Vector3(-32, -38, 0), Color("e4ecff"))
+	_window = DirectionalLight3D.new()
 	_window.shadow_enabled = true
 	_window.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_window.directional_shadow_max_distance = 2.4
-	_window.shadow_bias = 0.035
+	_window.shadow_bias = 0.05
 	_window.shadow_normal_bias = 0.21
-	_window.shadow_blur = 1.7
-	_fill = _key_light(Vector3(-25, 36, 0), Color("a7c4ef"))
+	_window.shadow_blur = 0.35
+	add_child(_window)
 	_monitor_light = OmniLight3D.new()
 	_monitor_light.position = Vector3(0.0, 0.22, -0.215)
-	_monitor_light.light_color = Color("adc7ff")
+	_monitor_light.light_color = Color("9fc4ff")
 	_monitor_light.omni_range = 1.0
 	add_child(_monitor_light)
 	_lamp = OmniLight3D.new()
-	_lamp.light_color = Color("ffc093")
-	_lamp.light_energy = 0.44
-	_lamp.omni_range = 0.22
+	_lamp.light_color = Color("ffc98a")
+	_lamp.light_energy = 0.6
+	_lamp.omni_range = 0.26
 	_lamp.omni_attenuation = 1.5
 	_lamp.hide()
 	add_child(_lamp)
+	lighting(Lighting.at(Game.minutes()), 0.0)
 
 
 func _build_worktop() -> void:
-	var wood := StandardMaterial3D.new()
-	wood.albedo_texture = WALNUT
-	wood.albedo_color = Color("bba699")
-	wood.roughness = 0.58
-	var edge := wood.duplicate() as StandardMaterial3D
-	edge.albedo_color = Color("826353")
 	var center := TOP.get_center()
 	var top := PlaneMesh.new()
 	top.size = TOP.size
 	var surface := MeshInstance3D.new()
 	surface.mesh = top
-	surface.material_override = wood
+	surface.material_override = _toon_material(OAK, false)
 	surface.position = Vector3(center.x, 0.001, center.y)
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(surface)
-	_slab(self, Vector3(center.x, -0.023, center.y), Vector3(TOP.size.x, 0.046, TOP.size.y), edge)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("272e35")
-	steel.metallic = 0.35
-	steel.roughness = 0.46
-	_slab(self, Vector3(-0.76, -0.16, 0.103), Vector3(0.045, 0.29, 0.047), steel)
-	_slab(self, Vector3(0.76, -0.16, 0.103), Vector3(0.045, 0.29, 0.047), steel)
-	_stand(Vector2(0, -0.218), Vector2(0.305, 0.137), 0.165, steel)
-	_side_stand = _stand(Vector2(0.688, -0.120), Vector2(0.174, 0.119), 0.2, steel)
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color("b49564")
-	brass.metallic = 0.45
-	brass.roughness = 0.56
+	_slab(self, Vector3(center.x, -0.023, center.y), Vector3(TOP.size.x, 0.046, TOP.size.y), _toon_material(OAK_EDGE, false))
+	var graphite := _toon_material(GRAPHITE, true)
+	for x in [-0.76, 0.76]:
+		_slab(self, Vector3(x, -0.16, 0.103), Vector3(0.045, 0.29, 0.047), graphite)
+	_stand(Vector2(0, -0.218), Vector2(0.305, 0.137), 0.165, graphite)
+	_side_stand = _stand(Vector2(0.688, -0.120), Vector2(0.174, 0.119), 0.2, graphite)
+	# Nameplate: a coral-edged plate standing on the desk (paper at tier 2, metal from Mid-level).
 	_nameplate = Label3D.new()
 	_nameplate.position = Vector3(0.564, 0.030, 0.154)
 	_nameplate.pixel_size = 0.00058
 	_nameplate.font_size = 30
 	_nameplate.outline_size = 0
-	_nameplate.modulate = Color("302922")
+	_nameplate.modulate = INK
 	add_child(_nameplate)
-	_slab(_nameplate, Vector3(0, -0.007, -0.013), Vector3(0.178, 0.047, 0.024), brass)
+	var face := _toon_material(PAPER, true)
+	var border := _toon_material(CORAL, false)
+	_plate = [face, border]
+	_slab(_nameplate, Vector3(0, -0.007, -0.013), Vector3(0.178, 0.047, 0.024), face)
+	_slab(_nameplate, Vector3(0, -0.007, -0.0145), Vector3(0.186, 0.055, 0.022), border)
 
 
 func _stand(point: Vector2, base: Vector2, height: float, material: Material) -> Node3D:
@@ -120,7 +130,7 @@ func _stand(point: Vector2, base: Vector2, height: float, material: Material) ->
 	return stand
 
 
-func _slab(parent: Node, point: Vector3, dimensions: Vector3, material: Material) -> void:
+func _slab(parent: Node, point: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = dimensions
 	var piece := MeshInstance3D.new()
@@ -128,23 +138,100 @@ func _slab(parent: Node, point: Vector3, dimensions: Vector3, material: Material
 	piece.material_override = material
 	piece.position = point
 	parent.add_child(piece)
+	return piece
 
 
-func _key_light(angles: Vector3, color: Color) -> DirectionalLight3D:
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = angles
-	light.light_color = color
-	add_child(light)
-	return light
-
-
-func lighting(day: float, dusk: float, monitor: float) -> void:
-	_window.light_color = Color("eff5ff").lerp(Color("ffc395"), dusk)
-	_window.light_energy = lerpf(0.36, 1.39, day)
-	_fill.light_energy = 0.18 + 0.20 * monitor
-	_monitor_light.light_energy = 0.50 * monitor
-	_ambience.ambient_light_energy = lerpf(0.21, 0.42, day)
+## One time-of-day preset sets every light and the shadow tint.
+func lighting(p: Dictionary, monitor: float) -> void:
+	_window.light_color = p["key"]
+	_window.light_energy = p["key_energy"]
+	_window.rotation_degrees = Vector3(p["key_pitch"], -38, 0)
+	_monitor_light.light_energy = float(p["monitor"]) * (0.35 + 0.65 * monitor) * 1.1
+	_ambience.ambient_light_color = p["shadow"]
+	_ambience.ambient_light_energy = p["shadow_energy"]
+	for o: ShaderMaterial in _outlines:
+		o.set_shader_parameter("light", p["outline"])
 	render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Every palette colour in seven lightness steps; props snap toward the nearest one.
+static func palette_shades() -> Array:
+	if _shades.is_empty():
+		for c: Color in PALETTE:
+			for step: float in [-0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6]:
+				if step < 0.0:
+					_shades.append(c.darkened(-step))
+				elif step > 0.0:
+					_shades.append(c.lightened(step))
+				else:
+					_shades.append(c)
+	return _shades
+
+
+## A prop colour pulled toward the nearest palette shade. Lightness differences weigh less than hue,
+## so a light yellow duck becomes a light oak duck rather than a paper one.
+static func palette_color(c: Color) -> Color:
+	var best := c
+	var best_d := INF
+	for s: Color in palette_shades():
+		var d := Vector3(c.r - s.r, c.g - s.g, c.b - s.b)
+		var lum := c.get_luminance() - s.get_luminance()
+		var dist := d.length_squared() - 0.6 * lum * lum
+		if dist < best_d:
+			best_d = dist
+			best = s
+	return c.lerp(best, SNAP)
+
+
+## A toon material with the given colour, optionally with an outline pass.
+## Imported prop colours (base given) are pulled toward the palette.
+func _toon_material(color: Color, outline: bool, base: BaseMaterial3D = null) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = TOON
+	if base != null:
+		color = palette_color(color)
+		if color.get_luminance() < 0.16:
+			# Near-black plastics lose their form under toon bands; the palette's darkest body colour is Graphite.
+			color = color.lerp(GRAPHITE, clampf((0.16 - color.get_luminance()) / 0.16, 0.0, 1.0) * 0.75)
+	m.set_shader_parameter("albedo", color)
+	if base != null:
+		if base.albedo_texture != null:
+			m.set_shader_parameter("use_tex", true)
+			m.set_shader_parameter("albedo_tex", base.albedo_texture)
+		if base.emission_enabled:
+			# Glow follows the palette too: hue is mapped onto a Coral → Sage ramp (no rainbow RGB).
+			var glow := base.emission
+			if glow.s > 0.25:
+				glow = CORAL.lerp(SAGE, glow.h).lightened(0.1)
+				m.set_shader_parameter("albedo", palette_color(color.lerp(glow, 0.5)))
+			m.set_shader_parameter("emission", glow)
+			m.set_shader_parameter("emission_energy", base.emission_energy_multiplier)
+		if base.roughness < 0.3:
+			m.set_shader_parameter("gloss", 0.6)
+	if outline:
+		var o := ShaderMaterial.new()
+		o.shader = OUTLINE
+		o.set_shader_parameter("color", Color(color.darkened(0.6), 1.0))
+		m.next_pass = o
+		_outlines.append(o)
+	return m
+
+
+## Gives a prop toon versions of its imported materials. Transparent surfaces (glass) keep theirs.
+func _style_instance(key: String) -> void:
+	var outline := key != "mat"
+	for mesh: MeshInstance3D in (_instances[key]["pivot"] as Node).find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.get_surface_override_material_count():
+			var original := mesh.get_active_material(i)
+			if not original is BaseMaterial3D:
+				continue
+			var base := original as BaseMaterial3D
+			if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and base.albedo_color.a < 0.99:
+				continue
+			var cache_key := "%d:%s" % [base.get_instance_id(), outline]
+			if not _toon_cache.has(cache_key):
+				_toon_cache[cache_key] = _toon_material(base.albedo_color, outline, base)
+			mesh.set_surface_override_material(i, _toon_cache[cache_key])
 
 
 func sync(slots: Array, placements: Array, tier: int) -> void:
@@ -153,6 +240,9 @@ func sync(slots: Array, placements: Array, tier: int) -> void:
 	_side_stand.visible = tier >= 1
 	_nameplate.visible = tier >= 2
 	_nameplate.text = Game.pname().left(15)
+	var metal := int(Game.state.get("rank", 0)) >= 3
+	(_plate[0] as ShaderMaterial).set_shader_parameter("albedo", FOG if metal else PAPER)
+	(_plate[0] as ShaderMaterial).set_shader_parameter("gloss", 0.6 if metal else 0.0)
 	_mat_height = 0.002
 	if tier < 1 and _pose("work_lamp", "scene_work_lamp", Vector2(0.682, -0.231), 0.0, Vector3.ONE * 0.79):
 		keep["work_lamp"] = true
@@ -259,6 +349,7 @@ func _pose(key: String, id: String, point: Vector2, angle: float, dimensions: Ve
 		_props.add_child(pivot)
 		record = {"id": id, "pivot": pivot, "bounds": bounds}
 		_instances[key] = record
+		_style_instance(key)
 	var pivot: Node3D = record["pivot"]
 	var on_mat := key != "mat" and Rect2(-0.45, -0.144, 0.90, 0.295).has_point(point)
 	pivot.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(angle)) * Basis.from_scale(dimensions),

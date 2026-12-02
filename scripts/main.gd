@@ -168,8 +168,8 @@ func _build_monitor() -> void:
 
 func _build_props() -> void:
 	var frame: Rect2 = _room.monitor_rect
-	_sticky(Vector2(frame.end.x - 10, frame.position.y + 70), "TODO\n- 위키 읽기\n- 첫 PR 올리기!", Color("f2d46b"), 0.07)
-	_sticky(Vector2(frame.position.x - 122, frame.position.y + 420), "git pull\n먼저!!", Color("8fd3a8"), -0.06)
+	_sticky(Vector2(frame.end.x - 10, frame.position.y + 70), "TODO\n- 위키 읽기\n- 첫 PR 올리기!", Color("f2ece2"), 0.07)
+	_sticky(Vector2(frame.position.x - 122, frame.position.y + 420), "git pull\n먼저!!", Color("c5d5c3"), -0.06)
 
 	# Coffee steam
 	var steam := CPUParticles2D.new()
@@ -203,15 +203,16 @@ func _build_props() -> void:
 
 func _sticky(pos: Vector2, text: String, color: Color, rot: float) -> void:
 	var note := PanelContainer.new()
-	var sb := UITheme.box(color, 2, Color(0, 0, 0, 0), 10)
-	sb.shadow_size = 6
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_offset = Vector2(2, 3)
+	# Toon look: palette paper with an ink edge and a soft, tinted (not black) shadow.
+	var sb := UITheme.box(color, 2, Color("23262e").lerp(color, 0.45), 10, 2)
+	sb.shadow_size = 2
+	sb.shadow_color = Color(0.18, 0.21, 0.32, 0.22)
+	sb.shadow_offset = Vector2(3, 4)
 	note.add_theme_stylebox_override("panel", sb)
 	note.position = pos
 	note.rotation = rot
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	note.add_child(UITheme.label(text, 13, color.darkened(0.75)))
+	note.add_child(UITheme.label(text, 13, Color("23262e")))
 	_rig.add_child(note)
 
 
@@ -219,7 +220,7 @@ func _add_vignette() -> void:
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0, 0, 0, 0))
 	grad.add_point(0.65, Color(0, 0, 0, 0.0))
-	grad.set_color(grad.get_point_count() - 1, Color(0, 0, 0, 0.35))
+	grad.set_color(grad.get_point_count() - 1, Color(0.14, 0.15, 0.18, 0.16))  # light: the room is bright by day
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill = GradientTexture2D.FILL_RADIAL

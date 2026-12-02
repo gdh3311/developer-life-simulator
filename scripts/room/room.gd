@@ -1,24 +1,31 @@
 extends Control
-## The desk and office around the monitor.
-## The window's sky follows the in-game clock.
+## The desk and office around the monitor, in the toon look (docs/ART_DIRECTION.md).
+## One time-of-day preset (scripts/room/lighting.gd) colours the wall, the sky, the city and the desk.
 
 const VIEW := Vector2(1920, 1080)
 const DeskItems := preload("res://scripts/room/desk_items.gd")
 const DeskModels := preload("res://scripts/room/desk_models.gd")
 const CityView := preload("res://scripts/room/city_view.gd")
+const Lighting := preload("res://scripts/room/lighting.gd")
+## World palette (docs/ART_DIRECTION.md 4.2) for the 2D parts of the room.
+const INK := Color("23262e")
+const GRAPHITE := Color("474d5c")
+const FOG := Color("b7bfcb")
+const PAPER := Color("f2ece2")
+const OAK := Color("c4945f")
+const SAGE := Color("8daa8a")
+const CORAL := Color("ff6b4a")
 const MODEL_SLOTS := ["plant", "mug", "keyboard", "mouse"]
 
 var monitor_rect := Rect2()   # outer frame of the monitor (set by main)
 var screen_glow := 0.0        # 0..1, monitor light on the desk/wall
 var time_override := -1.0     # minutes; set during day transitions
 var tier := 0                 # workstation tier (0 intern, 1 side monitor, 2 desk mat + nameplate)
-var _buildings: Array = []    # [x, w, h, lit windows seed]
-var _rng := RandomNumberGenerator.new()
-var _views := {}              # window_day/dusk/night renders of the 3D city (tools/blender/city_window.py)
 var highlight := ""           # toy being dragged in decorating mode (drawn with a glow)
 var _models: SubViewport
 var _city: SubViewport
 var _preview := {}
+var _preset := {}             # the current lighting preset
 
 
 func _ready() -> void:
@@ -28,16 +35,6 @@ func _ready() -> void:
 	add_child(_models)
 	_city = CityView.new()
 	add_child(_city)
-	for v in ["day", "dusk", "night"]:
-		var path := "res://content/room/window_%s.png" % v
-		if not _city.available and ResourceLoader.exists(path, "Texture2D"):
-			_views[v] = load(path)
-	_rng.seed = 7
-	var x := 0.0
-	while x < 520:
-		var w := _rng.randf_range(34, 80)
-		_buildings.append([x, w, _rng.randf_range(120, 420), _rng.randi()])
-		x += w + _rng.randf_range(2, 10)
 	Game.time_changed.connect(func(_d: int, _m: int) -> void: refresh_props())
 	Game.event.connect(func(kind: String, d: Dictionary) -> void:
 		if kind == "purchase":
@@ -120,33 +117,90 @@ func _daylight() -> float:
 	return 1.0
 
 
-func _sunset() -> float:
-	var h := _now() / 60.0
-	return clampf(1.0 - absf(h - 18.45) / 1.65, 0.0, 1.0)
-
-
 func _draw() -> void:
 	var day := _daylight()
-	var dusk := _sunset()
-
-	# Wall
-	var wall_top := Color("10131b").lerp(Color("1d2433"), day * 0.6)
-	var wall_bottom := Color("0a0c11").lerp(Color("161b26"), day * 0.5)
-	_vgradient(Rect2(-400, -400, VIEW.x + 800, 1400), wall_top, wall_bottom)
-	for i in range(-6, 30):
-		draw_line(Vector2(i * 96, -400), Vector2(i * 96, 960), Color(1, 1, 1, 0.012), 2.0)
-
-	_draw_window(Rect2(34, 90, 506, 560), day, dusk)
-	_draw_shelf(Rect2(1420, 210, 360, 14))
-	_draw_poster(Rect2(1500, 380, 170, 230))
+	_preset = Lighting.at(_now())
+	_draw_wall(_preset)
+	_draw_window(Rect2(34, 90, 506, 560), _preset)
+	_draw_shelf(Rect2(1420, 210, 360, 14), _preset)
+	_draw_cork_board(Rect2(1470, 360, 240, 190), _preset)
 
 	# Monitor spill on the wall. The worktop and its lighting are in the desk viewport.
 	var desk_y := 900.0
 	if screen_glow > 0.0:
-		_radial(Vector2(VIEW.x / 2.0, 470), Vector2(1050, 620), Color(0.4, 0.55, 1.0, 0.07 * screen_glow))
-	_models.lighting(day, dusk, screen_glow)
+		_radial(Vector2(VIEW.x / 2.0, 470), Vector2(1050, 620), Color(0.62, 0.77, 1.0, 0.10 * float(_preset["monitor"]) * screen_glow))
+	_models.lighting(_preset, screen_glow)
 	draw_texture_rect(_models.get_texture(), DeskModels.AREA, false)
+	_draw_room_items(day, desk_y)
 
+
+## Wall colour of the hour, with a slightly deeper band behind the desk and a skirting line.
+func _draw_wall(p: Dictionary) -> void:
+	var wall: Color = p["wall"]
+	draw_rect(Rect2(-400, -400, VIEW.x + 800, 1400), wall)
+	draw_rect(Rect2(-400, 700, VIEW.x + 800, 400), wall.darkened(0.06))
+	draw_rect(Rect2(-400, 696, VIEW.x + 800, 4), wall.darkened(0.14))
+
+
+## Things on the wall share the room's light: their colours are multiplied by this.
+func _wall_light(p: Dictionary) -> Color:
+	return (p["shadow"] as Color).lerp(Color.WHITE, 0.55)
+
+
+func _draw_shelf(r: Rect2, p: Dictionary) -> void:
+	var shade := _wall_light(p)
+	draw_rect(Rect2(r.position + Vector2(6, r.size.y), Vector2(r.size.x, 6)), (p["wall"] as Color).darkened(0.18))
+	draw_rect(r, OAK * shade)
+	var x := r.position.x + 16
+	var colors := [GRAPHITE, PAPER, SAGE, FOG, CORAL, GRAPHITE, OAK.darkened(0.25), PAPER, SAGE.darkened(0.3)]
+	for i in 9:
+		var w := 14.0 + (i * 7 % 9)
+		var h := 70.0 + (i * 13 % 30)
+		var book := Rect2(x, r.position.y - h, w, h)
+		draw_rect(book, (colors[i] as Color) * shade)
+		draw_rect(book, INK.lerp(colors[i], 0.4) * shade, false, 2.0)
+		x += w + 3
+	var clock := Vector2(r.end.x - 60, r.position.y - 26)
+	draw_circle(clock, 26, GRAPHITE * shade)
+	draw_circle(clock, 20, PAPER * shade)
+	var minutes := _now()
+	var hour_angle := TAU * fmod(minutes / 720.0, 1.0) - PI / 2
+	var minute_angle := TAU * fmod(minutes / 60.0, 1.0) - PI / 2
+	draw_line(clock, clock + Vector2(cos(hour_angle), sin(hour_angle)) * 10, INK, 3.0, true)
+	draw_line(clock, clock + Vector2(cos(minute_angle), sin(minute_angle)) * 15, CORAL, 2.0, true)
+
+
+## A cork board with pinned cards (it replaces the old poster).
+func _draw_cork_board(r: Rect2, p: Dictionary) -> void:
+	var shade := _wall_light(p)
+	draw_rect(Rect2(r.position + Vector2(8, 8), r.size), (p["wall"] as Color).darkened(0.16))
+	draw_rect(r.grow(8), OAK.darkened(0.3) * shade)
+	draw_rect(r, OAK.lightened(0.18) * shade)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 70:
+		draw_circle(r.position + Vector2(rng.randf() * r.size.x, rng.randf() * r.size.y), 1.6, OAK.darkened(0.12) * shade)
+	draw_rect(r.grow(8), INK * shade, false, 2.0)
+	var cards := [[Rect2(18, 16, 92, 70), PAPER, -0.05], [Rect2(126, 24, 96, 62), SAGE.lightened(0.35), 0.04],
+		[Rect2(40, 104, 120, 66), OAK.lightened(0.5), 0.02]]
+	for c: Array in cards:
+		var card: Rect2 = c[0]
+		var xf := Transform2D(float(c[2]), r.position + card.get_center())
+		draw_set_transform_matrix(xf)
+		var local := Rect2(-card.size / 2.0, card.size)
+		draw_rect(Rect2(local.position + Vector2(3, 4), local.size), (p["wall"] as Color).darkened(0.25) * shade)
+		draw_rect(local, (c[1] as Color) * shade)
+		draw_rect(local, INK.lerp(c[1], 0.5) * shade, false, 1.5)
+		for line in 3:
+			var y := local.position.y + 18 + line * 12
+			draw_line(Vector2(local.position.x + 10, y), Vector2(local.end.x - 14 - line * 10, y), GRAPHITE.lerp(c[1], 0.35) * shade, 2.0)
+		draw_circle(Vector2(0, local.position.y + 5), 5, CORAL * shade)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+
+
+func _draw_room_items(day: float, desk_y: float) -> void:
 	if _owns("neon"):
 		_draw_neon(Vector2(1700, 120))
 	if _owns("plant_big"):
@@ -193,97 +247,30 @@ func _draw() -> void:
 		draw_line(bounds.end - Vector2(bounds.size.x, 0), bounds.end, Color("cdb280"), 1.5, true)
 
 
-func _draw_window(r: Rect2, day: float, dusk: float) -> void:
-	var night_top := Color("070a14")
-	var night_bottom := Color("141a33")
-	var day_top := Color("5d8fd6")
-	var day_bottom := Color("b9d4ef")
-	var dusk_top := Color("3b3a78")
-	var dusk_bottom := Color("f08a5d")
-	var top := night_top.lerp(day_top, day).lerp(dusk_top, dusk * 0.8)
-	var bottom := night_bottom.lerp(day_bottom, day).lerp(dusk_bottom, dusk * 0.85)
-	_vgradient(r, top, bottom)
+func _draw_window(r: Rect2, p: Dictionary) -> void:
+	_vgradient(r, p["sky_top"], p["sky_bottom"])
 	if _city.available:
-		_city.light(day, dusk)
+		_city.light(p)
 		draw_texture_rect(_city.get_texture(), r, false)
-		_draw_window_frame(r, day, dusk)
-		return
-
-	# The 3D city rendered for night, day and dusk, cross-faded by the clock.
-	if _views.size() == 3:
-		draw_texture_rect(_views["night"], r, false)
-		if day > 0.0:
-			draw_texture_rect(_views["day"], r, false, Color(1, 1, 1, day))
-		if dusk > 0.0:
-			draw_texture_rect(_views["dusk"], r, false, Color(1, 1, 1, dusk * 0.9))
-		_draw_window_frame(r, day, dusk)
-		return
-
-	# Fallback skyline (no renders)
-	var base := r.end.y
-	for b in _buildings:
-		var bx: float = r.position.x + b[0]
-		var bw: float = b[1]
-		if bx > r.end.x:
-			continue
-		bw = minf(bw, r.end.x - bx)
-		var bh: float = b[2]
-		var col := Color("0b0f1c").lerp(Color("4a5b78"), day * 0.7).lerp(Color("2c2440"), dusk * 0.6)
-		draw_rect(Rect2(bx, base - bh, bw, bh), col)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = b[3]
-		var lit_chance := 0.55 - day * 0.45
-		var wy := base - bh + 10
-		while wy < base - 8:
-			var wx := bx + 6
-			while wx < bx + bw - 8:
-				if rng.randf() < lit_chance:
-					draw_rect(Rect2(wx, wy, 6, 8), Color(1.0, 0.85, 0.5, 0.75 - day * 0.4))
-				wx += 13
-			wy += 16
-	_draw_window_frame(r, day, dusk)
+	_draw_window_frame(r, p)
 
 
-func _draw_window_frame(r: Rect2, day: float, dusk: float) -> void:
-	# Glass reflection + blinds + frame
-	draw_colored_polygon(PackedVector2Array([r.position + Vector2(r.size.x * 0.55, 0), r.position + Vector2(r.size.x * 0.75, 0),
-		r.position + Vector2(r.size.x * 0.35, r.size.y), r.position + Vector2(r.size.x * 0.15, r.size.y)]), Color(1, 1, 1, 0.035))
+## Blinds, a painted frame in the wall's light (Fog by day, darker at night) and the sill.
+func _draw_window_frame(r: Rect2, p: Dictionary) -> void:
+	var shade := _wall_light(p)
 	var y := r.position.y + 8
 	while y < r.position.y + r.size.y * 0.38:
-		draw_rect(Rect2(r.position.x, y, r.size.x, 3), Color(0.85, 0.85, 0.8, 0.10))
+		draw_rect(Rect2(r.position.x, y, r.size.x, 3), Color(PAPER * shade, 0.22))
 		y += 14
-	draw_rect(r, Color("2a2f3a"), false, 10.0)
-	draw_rect(r.grow(6), Color("141821"), false, 4.0)
-	draw_line(r.position + Vector2(2, 3), Vector2(r.end.x - 2, r.position.y + 3), Color("495266"), 2.0)
-	draw_rect(Rect2(r.position.x + r.size.x / 2.0 - 4, r.position.y, 8, r.size.y), Color("2a2f3a"))
-	draw_rect(Rect2(r.position.x - 18, r.end.y + 4, r.size.x + 36, 14), Color("323846"))
-	# Daylight spill on the wall
-	if day > 0.0:
-		draw_colored_polygon(PackedVector2Array([r.end + Vector2(0, -r.size.y), r.end, Vector2(r.end.x + 520, 980), Vector2(r.end.x + 380, r.position.y + 40)]),
-			Color(1.0, 0.92, 0.75, 0.035 * day + 0.03 * dusk))
+	var frame := FOG * shade
+	draw_rect(r, frame, false, 10.0)
+	draw_rect(r.grow(6), INK.lerp(p["wall"], 0.35), false, 4.0)
+	draw_line(r.position + Vector2(2, 3), Vector2(r.end.x - 2, r.position.y + 3), PAPER * shade, 2.0)
+	draw_rect(Rect2(r.position.x + r.size.x / 2.0 - 4, r.position.y, 8, r.size.y), frame)
+	draw_rect(Rect2(r.position.x - 18, r.end.y + 4, r.size.x + 36, 14), (p["wall"] as Color).darkened(0.12))
+	draw_rect(Rect2(r.position.x - 18, r.end.y + 4, r.size.x + 36, 14), INK.lerp(p["wall"], 0.35), false, 2.0)
 
 
-func _draw_shelf(r: Rect2) -> void:
-	draw_rect(r, Color("3b2c20"))
-	var x := r.position.x + 16
-	var colors := ["8b5cf6", "3b82f6", "ef4444", "f59e0b", "10b981", "64748b", "e11d48"]
-	for i in 9:
-		var w := 14.0 + (i * 7 % 9)
-		var h := 70.0 + (i * 13 % 30)
-		draw_rect(Rect2(x, r.position.y - h, w, h), Color(colors[i % colors.size()]).darkened(0.45))
-		x += w + 3
-	draw_circle(Vector2(r.end.x - 60, r.position.y - 26), 26, Color("1f2937"))
-	draw_circle(Vector2(r.end.x - 60, r.position.y - 26), 20, Color("e5e7eb").darkened(0.3))
-	draw_line(Vector2(r.end.x - 60, r.position.y - 26), Vector2(r.end.x - 60, r.position.y - 40), Color("111827"), 3.0)
-	draw_line(Vector2(r.end.x - 60, r.position.y - 26), Vector2(r.end.x - 50, r.position.y - 22), Color("111827"), 3.0)
-
-
-func _draw_poster(r: Rect2) -> void:
-	draw_rect(r.grow(6), Color("23262f"))
-	_vgradient(r, Color("1e3a8a"), Color("312e81"))
-	draw_string(get_theme_default_font(), r.position + Vector2(18, 60), "SHIP", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color(1, 1, 1, 0.85))
-	draw_string(get_theme_default_font(), r.position + Vector2(18, 104), "IT.", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color(1, 1, 1, 0.85))
-	draw_string(get_theme_default_font(), r.position + Vector2(18, 200), "(with tests)", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.5))
 
 
 func _draw_lamp(base: Vector2, day: float) -> void:
@@ -310,7 +297,7 @@ func _draw_slot(slot: String, fallback: Callable) -> void:
 	var r: Rect2 = prop_bounds(slot, DeskItems.rect_for(it))
 	# Soft contact shadow so rendered items sit on the desk instead of floating over it.
 	var foot := Vector2(r.get_center().x, r.end.y - r.size.y * (0.08 if slot in ["keyboard", "mouse"] else 0.03))
-	_radial(foot, Vector2(r.size.x * 0.55, maxf(10.0, r.size.y * 0.12)), Color(0, 0, 0, 0.42))
+	_radial(foot, Vector2(r.size.x * 0.55, maxf(10.0, r.size.y * 0.12)), _contact_shadow(0.42))
 	if live:
 		return
 	# Renders are lit like a bright room; dim them a little with the evening.
@@ -328,11 +315,18 @@ func _draw_decor(p: Dictionary) -> void:
 	var r := prop_bounds(id, DeskItems.decor_rect(it, Vector2(float(p["x"]), float(p["y"]))))
 	if String(p["id"]) == highlight:
 		_radial(Vector2(r.get_center().x, r.end.y - 4), Vector2(r.size.x * 0.9, 18), Color(1.0, 0.85, 0.4, 0.35))
-	_radial(Vector2(r.get_center().x, r.end.y - 3), Vector2(r.size.x * 0.55, maxf(8.0, r.size.y * 0.1)), Color(0, 0, 0, 0.45))
+	_radial(Vector2(r.get_center().x, r.end.y - 3), Vector2(r.size.x * 0.55, maxf(8.0, r.size.y * 0.1)), _contact_shadow(0.45))
 	if _models.visible_model(id):
 		return
 	var shade := lerpf(0.78, 1.0, _daylight())
 	draw_texture_rect(tex, r, false, Color(shade, shade * 0.99, shade * 1.02))
+
+
+## Soft shadow under a prop, in the hour's shadow tint.
+func _contact_shadow(alpha: float) -> Color:
+	if _preset.is_empty():
+		return Color(0, 0, 0, alpha * 0.5)
+	return Color((_preset["shadow"] as Color).darkened(0.45), alpha * 0.55)
 
 
 func equipped_texture(slot: String) -> Texture2D:
