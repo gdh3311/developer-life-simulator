@@ -98,8 +98,8 @@ func _render_list() -> void:
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.custom_minimum_size.y = 58
 		var sel: bool = _mode == "pr" and int(p["id"]) == _selected
-		b.add_theme_stylebox_override("normal", UITheme.box(UITheme.BG3 if sel else Color(0, 0, 0, 0), 8, UITheme.ACCENT.darkened(0.3) if sel else Color(0, 0, 0, 0), 8))
-		b.add_theme_stylebox_override("hover", UITheme.box(Color(1, 1, 1, 0.05), 8, Color(0, 0, 0, 0), 8))
+		b.add_theme_stylebox_override("normal", UITheme.box(UITheme.BG3 if sel else Color(0, 0, 0, 0), 8, UITheme.ACCENT if sel else Color(0, 0, 0, 0), 8))
+		b.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.05), 8, Color(0, 0, 0, 0), 8))
 		var v := UITheme.vbox(3)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -327,7 +327,7 @@ func _comment_box(from: String, time: String, text: String) -> Control:
 	head.add_child(UITheme.bold(Game.npc_name(from), 13))
 	head.add_child(UITheme.label(time, 11, UITheme.MUTED))
 	col.add_child(head)
-	var bubble := UITheme.panel(UITheme.BG3, 8, 10, Color(1, 1, 1, 0.05))
+	var bubble := UITheme.panel(UITheme.BG3, 8, 10, UITheme.wash(0.05))
 	bubble.add_child(UITheme.wrap(text, 13, UITheme.TEXT))
 	col.add_child(bubble)
 	row.add_child(col)
@@ -350,7 +350,7 @@ func _ci_view(p: Dictionary) -> Control:
 			for f in ci["failures"]:
 				var card := UITheme.panel(Color(UITheme.ERR, 0.08), 8, 10, Color(UITheme.ERR, 0.35))
 				var cv := UITheme.vbox(4)
-				cv.add_child(UITheme.bold("✗ " + String(f["name"]), 13, UITheme.ERR.lightened(0.3)))
+				cv.add_child(UITheme.bold("✗ " + String(f["name"]), 13, UITheme.shift(UITheme.ERR, 0.3)))
 				for d in f["detail"]:
 					cv.add_child(UITheme.label("   " + String(d), 12, UITheme.TEXT2, true))
 				card.add_child(cv)
@@ -414,9 +414,9 @@ func _diff_line(file: String, num: int, line: String, selectable: bool) -> Contr
 	b.add_theme_font_override("font", UITheme.font(true))
 	b.add_theme_font_size_override("font_size", 13)
 	b.add_theme_stylebox_override("normal", UITheme.box(bg, 0, Color(0, 0, 0, 0), 1))
-	b.add_theme_stylebox_override("hover", UITheme.box(bg.lightened(0.05) if selectable else bg, 0, Color(UITheme.WARN, 0.5) if selectable else Color(0, 0, 0, 0), 1))
+	b.add_theme_stylebox_override("hover", UITheme.box(UITheme.shift(bg, 0.05) if selectable else bg, 0, Color(UITheme.WARN, 0.5) if selectable else Color(0, 0, 0, 0), 1))
 	b.add_theme_stylebox_override("pressed", UITheme.box(bg, 0, Color(0, 0, 0, 0), 1))
-	var fc := UITheme.OK.lightened(0.35) if kind == "+" else (UITheme.ERR.lightened(0.3) if kind == "-" else UITheme.TEXT2)
+	var fc := UITheme.shift(UITheme.OK, 0.35) if kind == "+" else (UITheme.shift(UITheme.ERR, 0.3) if kind == "-" else UITheme.TEXT2)
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
 	b.add_theme_color_override("font_pressed_color", fc)

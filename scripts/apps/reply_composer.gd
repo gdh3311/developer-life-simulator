@@ -59,7 +59,7 @@ func _render() -> void:
 					_update_preview())
 			_root.add_child(b)
 	_root.add_child(UITheme.label(Game.L("미리 보기", "Preview"), 12, UITheme.MUTED))
-	var card := UITheme.panel(UITheme.BG3, 8, 12, Color(1, 1, 1, 0.05))
+	var card := UITheme.panel(UITheme.BG3, 8, 12, UITheme.wash(0.05))
 	_preview = UITheme.wrap("", 13, UITheme.TEXT)
 	card.add_child(_preview)
 	_root.add_child(card)
@@ -91,7 +91,7 @@ func _letter_text(picks: Dictionary) -> String:
 
 
 func _letter(picks: Dictionary) -> Control:
-	var card := UITheme.panel(UITheme.BG3, 8, 12, Color(1, 1, 1, 0.05))
+	var card := UITheme.panel(UITheme.BG3, 8, 12, UITheme.wash(0.05))
 	card.add_child(UITheme.wrap(_letter_text(picks), 13, UITheme.TEXT))
 	return card
 

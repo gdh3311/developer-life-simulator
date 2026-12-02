@@ -5,7 +5,9 @@ const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Icon := preload("res://scripts/ui/icon.gd")
 const Draft := preload("res://scripts/services/agent_draft.gd")
 const Reports := preload("res://scripts/services/agent_report.gd")
-const ACCENT := Color("d5aff8")
+var ACCENT: Color:
+	get:
+		return UITheme.tint(Color("d5aff8"))
 const COST_REPOSITORY := 60
 const COST_FILE := 80
 const COST_TESTS := 120
@@ -51,7 +53,7 @@ func _ready() -> void:
 	_token_bar.custom_minimum_size = Vector2(117, 6)
 	_token_bar.show_percentage = false
 	_token_bar.max_value = Game.ai_daily_tokens()
-	_token_bar.add_theme_stylebox_override("background", UITheme.box(Color("292234"), 4))
+	_token_bar.add_theme_stylebox_override("background", UITheme.box(UITheme.wash(0.08), 4))
 	_token_bar.add_theme_stylebox_override("fill", UITheme.box(Color("ae81e4"), 4))
 	quota.add_child(_token_bar)
 	head.add_child(quota)
@@ -470,7 +472,7 @@ func _code_copies(card: VBoxContainer, changes: Dictionary) -> void:
 
 
 func _report(title: String, body: String, detail := "", copy_label := "") -> VBoxContainer:
-	var shell := UITheme.panel(Color("242033"), 9, 12, Color("413251"))
+	var shell := UITheme.panel(UITheme.SUNKEN, 9, 12, UITheme.LINE)
 	var card := UITheme.vbox(7)
 	var header := UITheme.wrap(title, 15, ACCENT)
 	header.add_theme_font_override("font", UITheme.font(false, true))

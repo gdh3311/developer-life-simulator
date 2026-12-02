@@ -2,7 +2,9 @@ extends MarginContainer
 ## Local Git client for the same working copy used by Terminal and DevIDE.
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
-const ACCENT := Color("f39677")
+var ACCENT: Color:
+	get:
+		return UITheme.tint(Color("f39677"))
 
 var desktop: Control
 var _branches: OptionButton
@@ -95,9 +97,9 @@ func _list(label: String) -> ItemList:
 	var list := ItemList.new()
 	list.name = label
 	list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	list.add_theme_stylebox_override("panel", UITheme.box(Color("151a23"), 5, UITheme.LINE, 4))
-	list.add_theme_stylebox_override("selected", UITheme.box(Color("362d32"), 5))
-	list.add_theme_stylebox_override("selected_focus", UITheme.box(Color("51372f"), 5))
+	list.add_theme_stylebox_override("panel", UITheme.box(UITheme.SUNKEN, 5, UITheme.LINE, 4))
+	list.add_theme_stylebox_override("selected", UITheme.box(UITheme.ACCENT_SOFT, 5))
+	list.add_theme_stylebox_override("selected_focus", UITheme.box(UITheme.ACCENT_SOFT, 5))
 	list.item_selected.connect(func(_index: int) -> void: _show_selection(_tabs.current_tab))
 	_tabs.add_child(list)
 	return list
@@ -159,7 +161,7 @@ func _refresh() -> void:
 		var i := _changes.item_count - 1
 		_changes.set_item_metadata(i, {"id": path, "state": state})
 		_changes.set_item_tooltip(i, path + " · " + _change_label(state))
-		_changes.set_item_custom_fg_color(i, Color("f8ca89") if state == "??" else UITheme.TEXT)
+		_changes.set_item_custom_fg_color(i, UITheme.WARN if state == "??" else UITheme.TEXT)
 		if previous.get("id") == path:
 			_changes.select(i)
 	_history.clear()
@@ -243,11 +245,11 @@ func _show_diff(source: String) -> void:
 	for line in source.left(24000).split("\n"):
 		var tint := UITheme.TEXT
 		if line.begins_with("+"):
-			tint = Color("93dfb1")
+			tint = UITheme.tint(Color("93dfb1"))
 		elif line.begins_with("-"):
-			tint = Color("f3a3a9")
+			tint = UITheme.tint(Color("f3a3a9"))
 		elif line.begins_with("@@"):
-			tint = Color("a4b5ff")
+			tint = UITheme.tint(Color("a4b5ff"))
 		_diff.push_color(tint)
 		_diff.add_text(line + "\n")
 		_diff.pop()

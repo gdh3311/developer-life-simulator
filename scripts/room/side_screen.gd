@@ -11,7 +11,7 @@ var _dirty := true
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bg := ColorRect.new()
-	bg.color = Color("0b0e14")
+	bg.color = UITheme.DESK
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -38,7 +38,7 @@ func _process(_delta: float) -> void:
 
 
 func _card(title: String) -> VBoxContainer:
-	var p := UITheme.panel(Color("141924"), 8, 10, Color(1, 1, 1, 0.05))
+	var p := UITheme.panel(UITheme.RAISED, 8, 10, UITheme.wash(0.05))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var v := UITheme.vbox(4)
 	p.add_child(v)

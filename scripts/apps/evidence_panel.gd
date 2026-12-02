@@ -3,7 +3,7 @@ extends RefCounted
 ## and what would raise it (scripts/story/evidence.gd).
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
-const GRADE_COLORS := [Color("8a93a6"), Color("5b8cff"), Color("3ddc84")]
+const GRADE_COLORS := [Color("8a93a6"), Color("e8563a"), Color("3ddc84")]
 
 
 ## Returns null before there is anything worth showing.
@@ -14,7 +14,7 @@ static func dashboard() -> Control:
 	var keys: Array = ev.visible_keys()
 	if keys.is_empty():
 		return null
-	var box := UITheme.panel(UITheme.BG2, 12, 16, Color(0, 0, 0, 0))
+	var box := UITheme.card_record(16)
 	box.name = "EvidencePanel"
 	var v := UITheme.vbox(10)
 	box.add_child(v)
@@ -72,7 +72,7 @@ static func _pips(rank: int, count: int) -> Control:
 	for i in count:
 		var p := Panel.new()
 		p.custom_minimum_size = Vector2(14, 6)
-		var col: Color = GRADE_COLORS[mini(rank, GRADE_COLORS.size() - 1)] if i <= rank else Color(1, 1, 1, 0.08)
+		var col: Color = GRADE_COLORS[mini(rank, GRADE_COLORS.size() - 1)] if i <= rank else UITheme.wash(0.08)
 		p.add_theme_stylebox_override("panel", UITheme.box(col, 3))
 		h.add_child(p)
 	return h

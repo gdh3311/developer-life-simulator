@@ -31,7 +31,7 @@ func _render() -> void:
 	var r := Cases.record(id)
 	var found: Dictionary = r.get("clues", {})
 	var closed: bool = r.get("closed", false)
-	add_child(UITheme.label(Game.L("조사 → 가설 → 코드 검증 → 회고", "Observe → hypothesize → validate code → reflect"), 12, UITheme.ACCENT.lightened(0.3)))
+	add_child(UITheme.label(Game.L("조사 → 가설 → 코드 검증 → 회고", "Observe → hypothesize → validate code → reflect"), 12, UITheme.shift(UITheme.ACCENT, 0.3)))
 	add_child(UITheme.bold(Game.tx(file["question"]), 20))
 	add_child(UITheme.wrap(Game.L("단서 1개부터 가설을 고를 수 있어요. 실제 업무가 끝나기 전까지 바꿔도 괜찮습니다. 가설 선택이 코드를 수정하거나 리뷰를 제출하지는 않아요.", "One clue unlocks hypotheses. Revise freely until the task ends. Choosing one does not change code or submit a review."), 12, UITheme.TEXT2))
 	var progress := UITheme.hbox(10)

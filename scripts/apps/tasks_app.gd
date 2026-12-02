@@ -115,14 +115,14 @@ func _render() -> void:
 		var ic := Icon.make("check" if done else "ring", UITheme.OK if done else UITheme.MUTED, 16)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(ic)
-		row.add_child(UITheme.wrap(Game.tx(o["text"]), 13, UITheme.OK.lightened(0.2) if done else UITheme.TEXT))
+		row.add_child(UITheme.wrap(Game.tx(o["text"]), 13, UITheme.shift(UITheme.OK, 0.2) if done else UITheme.TEXT))
 		_current.add_child(row)
 	if not m.hints.is_empty():
 		_current.add_child(UITheme.label("\n" + Game.L("막히면 AICode에서 힌트를 받을 수 있어요.", "Stuck? Get a hint from AICode."), 12, UITheme.MUTED))
 
 
 func _card(i: Dictionary) -> Control:
-	var card := UITheme.panel(UITheme.BG3, 8, 10, Color(1, 1, 1, 0.05))
+	var card := UITheme.panel(UITheme.BG3, 8, 10, UITheme.wash(0.05))
 	var v := UITheme.vbox(6)
 	var head := UITheme.hbox(6)
 	head.add_child(UITheme.bold(i["id"], 12, UITheme.TEXT2))
@@ -131,7 +131,7 @@ func _card(i: Dictionary) -> Control:
 	v.add_child(head)
 	v.add_child(UITheme.wrap(Game.tx(i["title"]), 13, UITheme.TEXT))
 	var mine: bool = i["owner"] in ["나", "me"]
-	v.add_child(UITheme.label(Game.L("담당: ", "Owner: ") + (Game.L("나", "me") if mine else String(i["owner"])), 11, UITheme.ACCENT.lightened(0.3) if mine else UITheme.MUTED))
+	v.add_child(UITheme.label(Game.L("담당: ", "Owner: ") + (Game.L("나", "me") if mine else String(i["owner"])), 11, UITheme.shift(UITheme.ACCENT, 0.3) if mine else UITheme.MUTED))
 	if i["id"] in [ArcadeStudio.ISSUE, PageStudio.ISSUE]:
 		var open := UITheme.button(Game.L("업무 열기", "Open ticket"))
 		open.pressed.connect(open_product_tab.bind("products"))

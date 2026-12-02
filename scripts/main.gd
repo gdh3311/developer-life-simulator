@@ -153,6 +153,7 @@ func _build_monitor() -> void:
 	var fx := ColorRect.new()
 	var mat := ShaderMaterial.new()
 	mat.shader = ScreenShader
+	_screen_fx_for_mode(mat)
 	fx.material = mat
 	fx.position = screen_pos
 	fx.size = SCREEN
@@ -459,6 +460,12 @@ func _update_workstation(silent: bool) -> void:
 			else Game.L("모니터 암과 데스크 매트, 명패가 생겼습니다.", "You got a monitor arm, a desk mat and a nameplate."))
 
 
+## Glass effect on a screen: a dark vignette suits the ink theme; on paper it reads as grey haze.
+func _screen_fx_for_mode(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("vignette", 0.12 if UITheme.is_light() else 0.38)
+	mat.set_shader_parameter("scanlines", 0.015 if UITheme.is_light() else 0.03)
+
+
 func _build_side_monitor() -> void:
 	_side = Control.new()
 	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -496,6 +503,7 @@ func _build_side_monitor() -> void:
 	var fx := ColorRect.new()
 	var mat := ShaderMaterial.new()
 	mat.shader = ScreenShader
+	_screen_fx_for_mode(mat)
 	fx.material = mat
 	fx.position = container.position
 	fx.size = SIDE_SCREEN

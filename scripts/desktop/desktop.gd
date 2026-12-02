@@ -389,7 +389,7 @@ func _on_relation(npc: String, key: String, delta: int) -> void:
 	sb.content_margin_top = 3
 	sb.content_margin_bottom = 3
 	pill.add_theme_stylebox_override("panel", sb)
-	pill.add_child(UITheme.label("%s  ·  %s %s%d" % [Game.npc_name(npc), Game.rel_label(key), "+" if good else "", delta], 12, c.lightened(0.2)))
+	pill.add_child(UITheme.label("%s  ·  %s %s%d" % [Game.npc_name(npc), Game.rel_label(key), "+" if good else "", delta], 12, UITheme.shift(c, 0.2)))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pills.add_child(pill)
@@ -429,7 +429,7 @@ func _update_status() -> void:
 	var c := Game.condition()
 	var col := UITheme.OK if c >= 60 else (UITheme.WARN if c >= 25 else UITheme.ERR)
 	_status_label.text = "%s %d%%   %s" % [Game.L("컨디션", "Energy"), c, Game.won(Game.money())]
-	_status_label.add_theme_color_override("font_color", col.lightened(0.2))
+	_status_label.add_theme_color_override("font_color", UITheme.shift(col, 0.2))
 
 
 func _on_objectives_changed() -> void:
@@ -480,7 +480,7 @@ func _render_guide() -> void:
 	var head := UITheme.hbox(8)
 	head.add_child(Icon.make("ai", UITheme.ACCENT, 14))
 	var done: int = m.objectives.filter(func(x: Dictionary) -> bool: return m.is_done(x["id"])).size()
-	head.add_child(UITheme.bold(Game.L("튜토리얼  %d/%d", "Tutorial  %d/%d") % [done + 1, m.objectives.size()], 12, UITheme.ACCENT.lightened(0.3)))
+	head.add_child(UITheme.bold(Game.L("튜토리얼  %d/%d", "Tutorial  %d/%d") % [done + 1, m.objectives.size()], 12, UITheme.shift(UITheme.ACCENT, 0.3)))
 	_guide_body.add_child(head)
 	_guide_body.add_child(UITheme.wrap(Game.tx(o["text"]), 14, UITheme.TEXT))
 	if o.has("guide"):
@@ -619,7 +619,7 @@ func _first_run_setup() -> void:
 		name_edit.placeholder_text = Game.L("예: 김개발", "e.g. Alex Doe")
 		start.text = Game.L("입사하기  →", "Start your first day  →")
 		title.text = Game.L("NEXORA 입사를 환영합니다", "Welcome to NEXORA")
-		var on := UITheme.box(UITheme.ACCENT.darkened(0.15), 7, Color(0, 0, 0, 0), 7)
+		var on := UITheme.box(UITheme.ACCENT, 7, Color(0, 0, 0, 0), 7)
 		var off := UITheme.box(UITheme.BG3, 7, UITheme.LINE, 7)
 		ko.add_theme_stylebox_override("normal", on if Game.lang == "ko" else off)
 		en.add_theme_stylebox_override("normal", on if Game.lang == "en" else off)
@@ -664,7 +664,7 @@ func _show_day_summary() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
-	var card := UITheme.panel(UITheme.BG1, 16, 26, Color(1, 1, 1, 0.08))
+	var card := UITheme.panel(UITheme.BG1, 16, 26, UITheme.wash(0.08))
 	card.custom_minimum_size = Vector2(900, 0)
 	center.add_child(card)
 	var v := UITheme.vbox(12)
@@ -697,7 +697,7 @@ func _show_day_summary() -> void:
 	right.add_child(stats)
 	var investigations_today := Cases.archive().filter(func(id: String) -> bool: return int(Cases.record(id)["day"]) == Game.day()).size()
 	if investigations_today > 0:
-		right.add_child(UITheme.wrap(Game.L("오늘 조사 %d개를 정리했어요. Dashboard에서 가설과 배운 점을 다시 볼 수 있습니다.", "Filed %d investigations today. Revisit your hypotheses and lessons in Dashboard.") % investigations_today, 13, UITheme.ACCENT.lightened(0.3)))
+		right.add_child(UITheme.wrap(Game.L("오늘 조사 %d개를 정리했어요. Dashboard에서 가설과 배운 점을 다시 볼 수 있습니다.", "Filed %d investigations today. Revisit your hypotheses and lessons in Dashboard.") % investigations_today, 13, UITheme.shift(UITheme.ACCENT, 0.3)))
 
 	right.add_child(UITheme.label(Game.L("오늘의 팀 관계 변화", "Team relationships today"), 12, UITheme.MUTED))
 	var rel_today: Dictionary = Game.state["rel_today"]
@@ -730,7 +730,7 @@ func _show_day_summary() -> void:
 	t.tween_property(card, "modulate:a", 1.0, 0.4)
 
 
-const GRADE_COLORS := {"S": Color("f4c95d"), "A": Color("3ddc84"), "B": Color("5b8cff"), "C": Color("8a93a6")}
+const GRADE_COLORS := {"S": Color("f4c95d"), "A": Color("3ddc84"), "B": Color("e8563a"), "C": Color("8a93a6")}
 
 
 ## Left column of the day summary: grade, daily goals, XP gained per skill.
@@ -740,7 +740,7 @@ func _grade_panel() -> Control:
 	if g == "":
 		g = career.grade_for_today()
 	var col: Color = GRADE_COLORS.get(g, UITheme.MUTED)
-	var box := UITheme.panel(UITheme.BG2, 14, 16, col.darkened(0.55))
+	var box := UITheme.panel(UITheme.BG2, 14, 16, UITheme.recede(col, 0.55))
 	box.custom_minimum_size.x = 300
 	var v := UITheme.vbox(10)
 	box.add_child(v)
@@ -749,9 +749,9 @@ func _grade_panel() -> Control:
 	badge.custom_minimum_size = Vector2(0, 112)
 	badge.draw.connect(func() -> void:
 		var c := Vector2(badge.size.x / 2.0, 56)
-		badge.draw_circle(c, 52, col.darkened(0.7))
+		badge.draw_circle(c, 52, UITheme.recede(col, 0.7))
 		badge.draw_arc(c, 52, 0, TAU, 64, col, 4.0, true)
-		badge.draw_arc(c, 44, -PI * 0.85, -PI * 0.15, 32, col.lightened(0.3), 2.0, true)
+		badge.draw_arc(c, 44, -PI * 0.85, -PI * 0.15, 32, UITheme.shift(col, 0.3), 2.0, true)
 		var font := UITheme.font(false, true)
 		var size := 64
 		var w := font.get_string_size(g, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

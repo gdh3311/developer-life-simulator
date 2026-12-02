@@ -16,7 +16,7 @@ static func dashboard() -> Control:
 	var grades: Dictionary = career.st()["grades"]
 	if not grades.is_empty():
 		head.add_child(UITheme.label(Game.L("하루 평가", "Day grades"), 11, UITheme.MUTED))
-		var colors := {"S": Color("f4c95d"), "A": Color("3ddc84"), "B": Color("5b8cff"), "C": Color("8a93a6")}
+		var colors := {"S": Color("f4c95d"), "A": Color("3ddc84"), "B": Color("e8563a"), "C": Color("8a93a6")}
 		var keys: Array = grades.keys()
 		keys.sort_custom(func(a: String, b: String) -> bool: return int(a) < int(b))
 		for d in keys.slice(maxi(0, keys.size() - 8)):
@@ -68,7 +68,7 @@ static func dashboard() -> Control:
 
 static func _trophy(id: String, open: bool) -> Control:
 	var a: Dictionary = Story.career.ACHIEVEMENTS[id]
-	var card := UITheme.panel(Color("2a2416") if open else UITheme.BG1, 10, 8, Color("f4c95d").darkened(0.35) if open else Color(1, 1, 1, 0.04))
+	var card := UITheme.panel(UITheme.recede(Color("f4c95d"), 0.75) if open else UITheme.BG1, 10, 8, Color("f4c95d").darkened(0.35) if open else UITheme.wash(0.04))
 	card.custom_minimum_size = Vector2(132, 0)
 	card.tooltip_text = Game.tx(a["desc"])
 	var v := UITheme.vbox(2)
@@ -77,7 +77,7 @@ static func _trophy(id: String, open: bool) -> Control:
 	icon.custom_minimum_size = Vector2(0, 30)
 	icon.draw.connect(func() -> void: _draw_cup(icon, open))
 	v.add_child(icon)
-	var n := UITheme.label(Game.tx(a["name"]) if open else "???", 11, Color("f4c95d") if open else UITheme.MUTED)
+	var n := UITheme.label(Game.tx(a["name"]) if open else "???", 11, UITheme.tint(Color("f4c95d")) if open else UITheme.MUTED)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(n)
 	return card
@@ -85,8 +85,8 @@ static func _trophy(id: String, open: bool) -> Control:
 
 static func _draw_cup(c: Control, open: bool) -> void:
 	var x := c.size.x / 2.0
-	var gold := Color("f4c95d") if open else Color(1, 1, 1, 0.12)
-	var dark := Color("b98a2c") if open else Color(1, 1, 1, 0.06)
+	var gold := Color("f4c95d") if open else UITheme.wash(0.12)
+	var dark := Color("b98a2c") if open else UITheme.wash(0.06)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(x - 11, 3), Vector2(x + 11, 3), Vector2(x + 8, 15), Vector2(x - 8, 15)]), gold)
 	c.draw_arc(Vector2(x - 11, 8), 5, PI * 0.5, PI * 1.5, 10, dark, 2.0, true)
 	c.draw_arc(Vector2(x + 11, 8), 5, -PI * 0.5, PI * 0.5, 10, dark, 2.0, true)
@@ -119,13 +119,13 @@ static func goals_list(size := 12) -> Control:
 ## One-line strip for the top of TaskBoard.
 static func goals_strip() -> Control:
 	var career = Story.career
-	var strip := UITheme.panel(Color("16202e"), 0, 8, Color(0, 0, 0, 0))
+	var strip := UITheme.panel(UITheme.SUNKEN, 0, 8, Color(0, 0, 0, 0))
 	# Wraps onto a second line instead of widening TaskBoard (English goals are long).
 	var h := HFlowContainer.new()
 	h.add_theme_constant_override("h_separation", 14)
 	h.add_theme_constant_override("v_separation", 4)
 	strip.add_child(h)
-	h.add_child(UITheme.label(Game.L("오늘의 목표", "Today's goals"), 11, UITheme.ACCENT.lightened(0.2)))
+	h.add_child(UITheme.label(Game.L("오늘의 목표", "Today's goals"), 11, UITheme.shift(UITheme.ACCENT, 0.2)))
 	for id in career.goals():
 		var status: String = career.goal_status(id)
 		var mark := {"done": "✓", "failed": "✕", "open": "○"}[status] as String

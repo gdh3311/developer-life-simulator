@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 
 
 func _corner_panel(width: float) -> VBoxContainer:
-	_panel = UITheme.panel(UITheme.BG2, 14, 14, Color(1, 1, 1, 0.08))
+	_panel = UITheme.panel(UITheme.BG2, 14, 14, UITheme.wash(0.08))
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
 	_panel.anchor_top = 1.0
@@ -155,7 +155,7 @@ func _show_popup(c: Dictionary) -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	_panel = UITheme.panel(UITheme.BG2, 14, 18, Color(1, 1, 1, 0.1))
+	_panel = UITheme.panel(UITheme.BG2, 14, 18, UITheme.wash(0.1))
 	_panel.custom_minimum_size.x = 460
 	center.add_child(_panel)
 	var v := UITheme.vbox(10)

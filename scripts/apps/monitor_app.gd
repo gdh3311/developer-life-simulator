@@ -71,7 +71,7 @@ func _ready() -> void:
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log.add_theme_font_override("normal_font", UITheme.font(true))
 	_log.add_theme_font_size_override("normal_font_size", 12)
-	_log.add_theme_stylebox_override("normal", UITheme.box(Color("0a0c10"), 8, UITheme.LINE, 10))
+	_log.add_theme_stylebox_override("normal", UITheme.box(UITheme.SUNKEN, 8, UITheme.LINE, 10))
 	top.add_child(_log)
 	for i in 60:
 		_series.append(_rate())
@@ -120,7 +120,7 @@ func _tick() -> void:
 		incident_line = false
 	line = line.replace("[c=", "[color=").replace("[/c]", "[/color]")
 	var t := Time.get_time_dict_from_system()
-	_log.append_text("[color=#6f7a8c]%02d:%02d:%02d[/color]  %s\n" % [t["hour"], t["minute"], t["second"], line])
+	_log.append_text(UITheme.bbcode("[color=#6f7a8c]%02d:%02d:%02d[/color]  %s\n" % [t["hour"], t["minute"], t["second"], line]))
 	if incident_line and is_visible_in_tree() and _reported_mode != _mode():
 		_reported_mode = _mode()
 		Game.emit_event("monitor_viewed", {"mode": _mode()})
@@ -146,7 +146,7 @@ func _draw_chart() -> void:
 	var h := _chart.size.y
 	for i in 5:
 		var y := h * i / 4.0
-		_chart.draw_line(Vector2(0, y), Vector2(w, y), Color(1, 1, 1, 0.05))
+		_chart.draw_line(Vector2(0, y), Vector2(w, y), UITheme.wash(0.05))
 	var max_v := 50.0
 	var pts := PackedVector2Array()
 	for i in _series.size():
@@ -222,7 +222,7 @@ func _render_rollout() -> void:
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.focus_mode = Control.FOCUS_NONE
 			b.add_theme_stylebox_override("normal", UITheme.box(Color(UITheme.OK, 0.12) if picked else UITheme.BG3, 8, UITheme.OK if picked else UITheme.LINE, 10))
-			b.add_theme_stylebox_override("hover", UITheme.box(UITheme.BG3.lightened(0.06), 8, UITheme.ACCENT, 10))
+			b.add_theme_stylebox_override("hover", UITheme.box(UITheme.shift(UITheme.BG3, 0.06), 8, UITheme.ACCENT, 10))
 			var cid: String = card[0]
 			b.pressed.connect(func() -> void: m.choose_evidence(cid))
 			cards.add_child(b)

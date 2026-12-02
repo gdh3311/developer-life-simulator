@@ -79,8 +79,8 @@ func _render() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.add_theme_stylebox_override("normal", UITheme.box(UITheme.ACCENT.darkened(0.55) if id == _channel else Color(0, 0, 0, 0), 6, Color(0, 0, 0, 0), 6))
-		b.add_theme_stylebox_override("hover", UITheme.box(Color(1, 1, 1, 0.05), 6, Color(0, 0, 0, 0), 6))
+		b.add_theme_stylebox_override("normal", UITheme.box(UITheme.ACCENT_SOFT if id == _channel else Color(0, 0, 0, 0), 6, Color(0, 0, 0, 0), 6))
+		b.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.05), 6, Color(0, 0, 0, 0), 6))
 		var unread := int(Game.state["unread"].get(id, 0))
 		b.text = "%s%s" % [ch[1], ("   (%d)" % unread) if unread > 0 and id != _channel else ""]
 		b.add_theme_color_override("font_color", UITheme.TEXT if unread > 0 or id == _channel else UITheme.TEXT2)
@@ -144,11 +144,11 @@ func _message(m: Dictionary) -> Control:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not mine else Control.SIZE_SHRINK_END
 	if not mine:
 		var head := UITheme.hbox(8)
-		head.add_child(UITheme.bold(Game.npc_name(m["from"]), 13, Game.npc_color(m["from"]).lightened(0.3)))
+		head.add_child(UITheme.bold(Game.npc_name(m["from"]), 13, UITheme.shift(Game.npc_color(m["from"]), 0.3)))
 		head.add_child(UITheme.label(m["time"], 11, UITheme.MUTED))
 		col.add_child(head)
 	var bubble := PanelContainer.new()
-	bubble.add_theme_stylebox_override("panel", UITheme.box(UITheme.ACCENT.darkened(0.35) if mine else UITheme.BG3, 10, Color(0, 0, 0, 0), 10))
+	bubble.add_theme_stylebox_override("panel", UITheme.box(UITheme.ACCENT_SOFT if mine else UITheme.BG3, 10, Color(0, 0, 0, 0), 10))
 	var text := UITheme.label(Game.tx(m["text"]), 14, UITheme.TEXT)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = 120 if mine else 0

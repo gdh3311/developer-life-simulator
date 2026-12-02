@@ -28,7 +28,7 @@ var _busy := false
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.box(Color("0c0e12"), 0, Color(0, 0, 0, 0), 10))
+	add_theme_stylebox_override("panel", UITheme.box(UITheme.SUNKEN, 0, Color(0, 0, 0, 0), 10))
 	var v := VBoxContainer.new()
 	add_child(v)
 
@@ -42,7 +42,7 @@ func _ready() -> void:
 	v.add_child(_out)
 
 	var row := HBoxContainer.new()
-	_prompt = UITheme.label("", 14, Color("3ddc84"), true)
+	_prompt = UITheme.label("", 14, UITheme.OK, true)
 	row.add_child(_prompt)
 	_input = LineEdit.new()
 	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -66,7 +66,7 @@ func _update_prompt() -> void:
 
 
 func _print(bbcode: String) -> void:
-	_out.append_text(bbcode + "\n")
+	_out.append_text(UITheme.bbcode(bbcode) + "\n")
 
 
 static func _esc(text: String) -> String:

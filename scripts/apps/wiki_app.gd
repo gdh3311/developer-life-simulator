@@ -73,14 +73,14 @@ func _render() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.add_theme_stylebox_override("normal", UITheme.box(Color("22c3c3").darkened(0.7) if id == _page else Color(0, 0, 0, 0), 6, Color(0, 0, 0, 0), 6))
-		b.add_theme_stylebox_override("hover", UITheme.box(Color(1, 1, 1, 0.05), 6, Color(0, 0, 0, 0), 6))
+		b.add_theme_stylebox_override("normal", UITheme.box(UITheme.ACCENT_SOFT if id == _page else Color(0, 0, 0, 0), 6, Color(0, 0, 0, 0), 6))
+		b.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.05), 6, Color(0, 0, 0, 0), 6))
 		b.add_theme_color_override("font_color", UITheme.TEXT if id == _page else UITheme.TEXT2)
 		b.pressed.connect(func() -> void:
 			_page = id
 			_render())
 		_nav.add_child(b)
-	_text.text = _content(_page)
+	_text.text = UITheme.bbcode(_content(_page))
 	_text.scroll_to_line(0)
 	Game.emit_event("wiki_page", {"page": _page})
 

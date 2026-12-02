@@ -117,7 +117,27 @@ func _ui_modes() -> void:
 			await RenderingServer.frame_post_draw
 			var image := get_viewport().get_texture().get_image()
 			check(image.save_png(OS.get_environment("CODIEN_QA_OUTPUT").path_join("ui_%s.png" % mode)) == OK, "exported ui " + mode)
-	UITheme.set_mode("dark")
+		# Each app on its own, maximized, for a closer look at the colours inside it.
+		_main._desktop._toasts.hide()
+		Story.delegation.open({"id": "art_check", "title": {"ko": "이 확인은 누가 할까요?", "en": "Who takes these checks?"},
+			"intro": {"ko": "반나절 자리를 비우기 전에 확인을 나눕니다.", "en": "Split the checks before half a day away."},
+			"people": ["mina", "daniel"], "pieces": [{"id": "smoke", "text": {"ko": "배송비 스모크 테스트", "en": "Shipping fee smoke test"}, "kind": "tech", "size": 2, "hours": 1}]})
+		Game.say("daniel", "PR 올라오면 알려 주세요. 오늘은 리뷰 시간이 있어요.")
+		for app in ["dashboard", "docs", "chat", "codehub", "terminal", "browser", "tasks", "monitor"]:
+			_main._desktop.open_app(app)
+			await pause(0.3)
+			var win = _main._desktop._open.get(app)
+			if win != null and not win._maximized:
+				win.toggle_maximize()
+				await pause(0.2)
+			if _screens():
+				await RenderingServer.frame_post_draw
+				var shot := get_viewport().get_texture().get_image()
+				shot.save_png(OS.get_environment("CODIEN_QA_OUTPUT").path_join("ui_%s_%s.png" % [mode, app]))
+	UITheme.set_mode("light")
+	# Close the windows and free the desk before quitting so nothing is left for the exit leak check.
+	_main.queue_free()
+	await pause(0.5)
 
 
 func _presets() -> void:

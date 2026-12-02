@@ -4,7 +4,9 @@ extends VBoxContainer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const SOURCE := "src/atlas/dual_write.ts"
-const SKY := Color("7dd3fc")
+var SKY: Color:
+	get:
+		return UITheme.tint(Color("7dd3fc"))
 
 var result := {}
 var error := ""
@@ -82,7 +84,7 @@ func _write(path: String, body: String) -> bool:
 
 
 func _stat(title: String, value: String, color: Color, note := "") -> Control:
-	var card := UITheme.panel(UITheme.BG2, 10, 12, color.darkened(0.6))
+	var card := UITheme.panel(UITheme.BG2, 10, 12, UITheme.recede(color, 0.6))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := UITheme.vbox(2)
 	card.add_child(v)

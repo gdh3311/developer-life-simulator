@@ -3,7 +3,9 @@ extends VBoxContainer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Art := preload("res://scripts/ui/illustrations.gd")
-const BLUE := Color("a9beff")
+var BLUE: Color:
+	get:
+		return UITheme.tint(Color("a9beff"))
 const SECTIONS := {
 	"": {"ko": "홈", "en": "Home"},
 	"start": {"ko": "첫 출근", "en": "First day"},
@@ -45,7 +47,7 @@ func _ready() -> void:
 
 
 func _surface(title: String, body: String, lead := false) -> VBoxContainer:
-	var panel := UITheme.panel(Color("17253f") if lead else Color("202736"), 10, 15, Color("3a527b") if lead else Color("313e50"))
+	var panel := UITheme.panel(UITheme.ACCENT_SOFT if lead else UITheme.RAISED, 10, 15, UITheme.ACCENT if lead else UITheme.LINE)
 	var text := UITheme.vbox(7)
 	var headline := UITheme.wrap(title, 24 if lead else 16, BLUE if lead else UITheme.TEXT)
 	headline.add_theme_font_override("font", UITheme.font(false, true))

@@ -56,8 +56,29 @@ static var ERR: Color
 static var _cache := {}
 
 
+## The player's screen choice is kept apart from the save (it is a device setting, like volume).
+const MODE_PATH := "user://ui_theme.json"
+
+
 static func _static_init() -> void:
-	set_mode("dark")
+	set_mode(saved_mode())
+
+
+## Light (paper) unless the player chose dark in Dashboard settings.
+static func saved_mode() -> String:
+	if FileAccess.file_exists(MODE_PATH):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(MODE_PATH))
+		if typeof(data) == TYPE_DICTIONARY and MODES.has(String(data.get("mode", ""))):
+			return String(data["mode"])
+	return "light"
+
+
+static func save_mode(m: String) -> void:
+	var f := FileAccess.open(MODE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"mode": m}))
+		f.close()
+	set_mode(m)
 
 
 static func set_mode(m: String) -> void:
@@ -95,6 +116,37 @@ static func shift(c: Color, amount: float) -> Color:
 	return c.darkened(amount) if is_light() else c.lightened(amount)
 
 
+## A tinted background from a colour: darker on dark surfaces, a soft wash of it on paper.
+static func recede(c: Color, amount: float) -> Color:
+	return c.lerp(SURFACE, clampf(amount + 0.2, 0.0, 0.92)) if is_light() else c.darkened(amount)
+
+
+## A colour made readable as text or an icon on the current surface: pastels darken on paper.
+static func tint(c: Color) -> Color:
+	if is_light() and c.get_luminance() > 0.45:
+		return c.darkened(clampf((c.get_luminance() - 0.4) * 1.4, 0.0, 0.6))
+	return c
+
+
+static var _color_tag: RegEx
+
+
+## Rich text written for a dark screen, made readable on the current one: every [color=#rrggbb]
+## goes through tint(). Apps pass their BBCode through this before showing it.
+static func bbcode(text: String) -> String:
+	if not is_light():
+		return text
+	if _color_tag == null:
+		_color_tag = RegEx.create_from_string("\\[color=#([0-9a-fA-F]{6})\\]")
+	var out := ""
+	var last := 0
+	for m in _color_tag.search_all(text):
+		out += text.substr(last, m.get_start() - last)
+		out += "[color=#%s]" % tint(Color(m.get_string(1))).to_html(false)
+		last = m.get_end()
+	return out + text.substr(last)
+
+
 ## A translucent ink wash (scrollbars, empty bar tracks) that shows on either mode.
 static func wash(alpha: float) -> Color:
 	return Color(INK, alpha)
@@ -127,6 +179,7 @@ static func build() -> Theme:
 	t.default_font = font()
 	t.default_font_size = 14
 	t.set_color("font_color", "Label", TEXT)
+	t.set_color("default_color", "RichTextLabel", TEXT)
 	t.set_stylebox("panel", "TooltipPanel", box(BG3, 6, LINE, 6))
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	# Buttons
@@ -322,6 +375,39 @@ static func spacer() -> Control:
 static func panel(bg := BG2, radius := 10, pad := 12, border := LINE) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(bg, radius, border, pad))
+	return p
+
+
+## Three card roles instead of one grey box (docs/ART_DIRECTION.md 5.3).
+## "Now": what needs the player — a soft accent wash with a coral bar on the left.
+static func card_now(pad := 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := box(ACCENT_SOFT, 0, ACCENT, pad)
+	s.set_border_width_all(0)
+	s.border_width_left = 4
+	s.content_margin_left = pad + 4
+	p.add_theme_stylebox_override("panel", s)
+	return p
+
+
+## "Info": a raised card with a soft shadow and no border.
+static func card_info(pad := 12, radius := 10) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := box(RAISED, radius, Color(0, 0, 0, 0), pad)
+	s.shadow_size = 3
+	s.shadow_offset = Vector2(0, 1)
+	s.shadow_color = Color(0.09, 0.10, 0.14, 0.07 if is_light() else 0.3)
+	p.add_theme_stylebox_override("panel", s)
+	return p
+
+
+## "Record": flat on the surface with only a bottom rule (logs, history, filed documents).
+static func card_record(pad := 12) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := box(SURFACE, 0, LINE, pad)
+	s.set_border_width_all(0)
+	s.border_width_bottom = 1
+	p.add_theme_stylebox_override("panel", s)
 	return p
 
 

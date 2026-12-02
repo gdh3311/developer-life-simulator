@@ -45,10 +45,19 @@ $projectText = $projectText.Replace('config/name="Developer Life Simulator"', ('
 $previousOutput = $env:CODIEN_QA_OUTPUT
 $env:CODIEN_QA_OUTPUT = $outputPath
 try {
+    # The headless editor sometimes exits non-zero without printing an error (seen on fresh copies);
+    # a second pass finishes the import. Script or import errors still fail on the spot.
+    $importLog = Join-Path $outputPath 'import.log'
     $importOutput = & $enginePath --headless --path $qaPath --editor --quit 2>&1
     $importExitCode = $LASTEXITCODE
-    $importOutput | Set-Content -LiteralPath (Join-Path $outputPath 'import.log')
-    if ($importExitCode -ne 0 -or ($importOutput -match 'SCRIPT ERROR:|ERROR:')) { throw 'Godot import failed. See build/gameplay-qa/import.log.' }
+    $importOutput | Set-Content -LiteralPath $importLog
+    if ($importExitCode -ne 0 -and -not ($importOutput -match 'SCRIPT ERROR:|ERROR:')) {
+        Write-Host ('Godot import exited with ' + $importExitCode + ' and no error; retrying once.')
+        $importOutput = & $enginePath --headless --path $qaPath --editor --quit 2>&1
+        $importExitCode = $LASTEXITCODE
+        $importOutput | Add-Content -LiteralPath $importLog
+    }
+    if ($importExitCode -ne 0 -or ($importOutput -match 'SCRIPT ERROR:|ERROR:')) { throw ('Godot import failed. See ' + $importLog) }
     Write-Host 'Godot import checked.'
     $preflight = & $enginePath --headless --path $qaPath res://tests/preflight.tscn --max-fps 120 --quit-after 600 2>&1
     $preflight | Set-Content -LiteralPath (Join-Path $outputPath 'preflight.log')

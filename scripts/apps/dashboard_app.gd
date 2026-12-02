@@ -28,8 +28,9 @@ func _ready() -> void:
 
 func _render() -> void:
 	UITheme.clear(_root)
+	_render_now()
 	# Profile
-	var prof := UITheme.panel(UITheme.BG2, 12, 16, Color(0, 0, 0, 0))
+	var prof := UITheme.card_info(16, 12)
 	var pr := UITheme.hbox(14)
 	pr.add_child(UITheme.avatar("me", 52))
 	var pv := UITheme.vbox(2)
@@ -60,7 +61,7 @@ func _render() -> void:
 
 	# Storylines
 	if Game.chapter() >= 3:
-		var arcs := UITheme.panel(UITheme.BG2, 12, 14, Color(0, 0, 0, 0))
+		var arcs := UITheme.card_info(14, 12)
 		var av := UITheme.vbox(6)
 		av.add_child(UITheme.label(Game.L("스토리라인  ·  동시에 %d개까지 따라갈 수 있어요", "Storylines  ·  follow up to %d at once") % Story.arcs.MAX_ACTIVE, 12, UITheme.TEXT2))
 		for a in Story.arcs.all():
@@ -74,15 +75,19 @@ func _render() -> void:
 		arcs.add_child(av)
 		_root.add_child(arcs)
 
-	# Stats
+	# Stats: only numbers that exist get a card; the zeros fold into one quiet line.
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
+	var zeros: Array = []
 	for s in [["commits", Game.L("커밋", "Commits")], ["prs", "PR"], ["merges", Game.L("병합됨", "Merged")], ["reviews", Game.L("리뷰 코멘트", "Review comments")],
 			["test_runs", Game.L("테스트 실행", "Test runs")], ["ci_pass", Game.L("CI 통과", "CI green")], ["ci_fail", Game.L("CI 실패", "CI red")], ["main_commits", Game.L("main 직접 커밋", "Commits to main")],
 			["ai_used", Game.L("AI 위임", "AI delegations")], ["hints", Game.L("힌트 사용", "Hints used")], ["caught_slacking", Game.L("딴짓 적발", "Caught slacking")], ["missions", Game.L("완료 업무", "Tasks done")]]:
-		var box := UITheme.panel(UITheme.BG2, 10, 12, Color(0, 0, 0, 0))
+		if Game.stat(s[0]) == 0:
+			zeros.append(s[1])
+			continue
+		var box := UITheme.card_info()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UITheme.vbox(0)
 		var bad: bool = s[0] in ["main_commits", "caught_slacking"] and Game.stat(s[0]) > 0
@@ -90,7 +95,12 @@ func _render() -> void:
 		v.add_child(UITheme.label(s[1], 11, UITheme.MUTED))
 		box.add_child(v)
 		grid.add_child(box)
-	_root.add_child(grid)
+	if grid.get_child_count() > 0:
+		_root.add_child(grid)
+	else:
+		grid.free()  # never entered the tree; free it or it outlives the scene
+	if not zeros.is_empty():
+		_root.add_child(UITheme.wrap(Game.L("아직 없음: ", "None yet: ") + ", ".join(zeros), 12, UITheme.MUTED))
 	_root.add_child(UITheme.label(Game.L("CI 실패는 실험 기록입니다. 실패 횟수만으로 신뢰가 떨어지지 않습니다.", "CI failures are experiments. Their count alone does not lower trust."), 11, UITheme.MUTED))
 	_render_cases()
 
@@ -101,7 +111,7 @@ func _render() -> void:
 	team.add_theme_constant_override("h_separation", 10)
 	team.add_theme_constant_override("v_separation", 10)
 	for npc in ["daniel", "mina", "alex", "sophie"]:
-		var card := UITheme.panel(UITheme.BG2, 10, 12, Color(0, 0, 0, 0))
+		var card := UITheme.card_info()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UITheme.vbox(6)
 		var h := UITheme.hbox(10)
@@ -156,6 +166,23 @@ func _render() -> void:
 			get_tree().reload_current_scene())
 		srow.add_child(b)
 	_root.add_child(srow)
+	# Screen colours: paper (light) or ink (dark). The screen rebuilds, like a language change.
+	var trow := UITheme.hbox(10)
+	var tl := UITheme.label(Game.L("화면", "Screen"), 13, UITheme.TEXT2)
+	tl.custom_minimum_size.x = 110
+	trow.add_child(tl)
+	for pair in [["light", Game.L("라이트", "Light")], ["dark", Game.L("다크", "Dark")]]:
+		var b := UITheme.button(pair[1], "primary" if UITheme.mode == pair[0] else "default")
+		b.name = "Theme_" + String(pair[0])
+		var choice: String = pair[0]
+		b.pressed.connect(func() -> void:
+			if UITheme.mode == choice:
+				return
+			UITheme.save_mode(choice)
+			Game._save()
+			get_tree().reload_current_scene())
+		trow.add_child(b)
+	_root.add_child(trow)
 	var wrow := UITheme.hbox(10)
 	var wl := UITheme.label(Game.L("딴짓 단속 이벤트", "Boss walk-by event"), 13, UITheme.TEXT2)
 	wl.custom_minimum_size.x = 110
@@ -207,6 +234,23 @@ func _render() -> void:
 	_root.add_child(reset)
 
 
+## "Now" card: the current task and its next step, the one thing that needs the player.
+func _render_now() -> void:
+	var m = Story.active
+	if m == null or Story.status(m.id) != "active":
+		return
+	var card := UITheme.card_now()
+	card.name = "NowCard"
+	var v := UITheme.vbox(4)
+	v.add_child(UITheme.label(Game.L("지금 할 일", "Now"), 11, UITheme.ACCENT))
+	v.add_child(UITheme.bold(("%s · " % m.issue if m.issue != "" else "") + m.title_text(), 18))
+	var next: Dictionary = m.current_objective()
+	if not next.is_empty():
+		v.add_child(UITheme.wrap("→ " + Game.tx(next["text"]), 13, UITheme.TEXT2))
+	card.add_child(v)
+	_root.add_child(card)
+
+
 ## My desk: pick the keyboard, mouse, mug and plant. Locked items say how to unlock them.
 func _desk_panel() -> Control:
 	var box := UITheme.panel(UITheme.BG2, 12, 14, Color(0, 0, 0, 0))
@@ -248,9 +292,9 @@ func _desk_choice(slot: String, it: Dictionary, selected: bool) -> Control:
 	b.tooltip_text = Game.tx(it["name"]) + ("" if open else "
 " + DeskItems.lock_reason(it))
 	b.disabled = not open
-	b.add_theme_stylebox_override("normal", UITheme.box(UITheme.BG3, 8, UITheme.ACCENT if selected else Color(1, 1, 1, 0.06), 6, 2 if selected else 1))
-	b.add_theme_stylebox_override("hover", UITheme.box(UITheme.BG3.lightened(0.05), 8, UITheme.ACCENT, 6))
-	b.add_theme_stylebox_override("disabled", UITheme.box(UITheme.BG1, 8, Color(1, 1, 1, 0.04), 6))
+	b.add_theme_stylebox_override("normal", UITheme.box(UITheme.BG3, 8, UITheme.ACCENT if selected else UITheme.wash(0.06), 6, 2 if selected else 1))
+	b.add_theme_stylebox_override("hover", UITheme.box(UITheme.shift(UITheme.BG3, 0.05), 8, UITheme.ACCENT, 6))
+	b.add_theme_stylebox_override("disabled", UITheme.box(UITheme.BG1, 8, UITheme.wash(0.04), 6))
 	var v := UITheme.vbox(4)
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -299,6 +343,6 @@ func _render_cases() -> void:
 		if selected == "":
 			v.add_child(UITheme.label(Game.L("가설을 기록하지 않고 진행했어요.", "No hypothesis was recorded."), 12, UITheme.MUTED))
 		elif selected != file["answer"]:
-			v.add_child(UITheme.wrap(Game.L("다른 원인이 확인됐어요. 다음 조사에 쓸 근거로 남겨 둡니다.", "The evidence points to a different cause. Keep this for the next investigation."), 12, UITheme.ACCENT.lightened(0.3)))
+			v.add_child(UITheme.wrap(Game.L("다른 원인이 확인됐어요. 다음 조사에 쓸 근거로 남겨 둡니다.", "The evidence points to a different cause. Keep this for the next investigation."), 12, UITheme.shift(UITheme.ACCENT, 0.3)))
 		v.add_child(UITheme.wrap(Game.tx(file["lesson"]), 12, UITheme.TEXT2))
 		_root.add_child(card)

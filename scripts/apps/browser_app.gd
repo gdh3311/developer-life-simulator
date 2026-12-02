@@ -15,8 +15,12 @@ const INK := Color("1f2630")
 const INK_MUTED := Color("51545c")
 const NEWS_ACCENT := Color("984329")
 const RELAY := Color("87dcc7")
-const SHELL := Color("202a30")
-const SHELL_LINE := Color("36484f")
+var SHELL: Color:
+	get:
+		return UITheme.SURFACE
+var SHELL_LINE: Color:
+	get:
+		return UITheme.LINE
 const PAGE_MARGIN := 20
 const COMPACT_WIDTH := 680
 
@@ -100,7 +104,7 @@ func _ready() -> void:
 	toolbar.add_child(home)
 	var address := PanelContainer.new()
 	address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_address_style = UITheme.box(Color("111a20"), 7, SHELL_LINE, 0)
+	_address_style = UITheme.box(UITheme.SUNKEN, 7, SHELL_LINE, 0)
 	address.add_theme_stylebox_override("panel", _address_style)
 	var address_row := UITheme.hbox(8)
 	_address_mark = Art.icon_view(Art.website(_site), 18)
@@ -144,9 +148,9 @@ func _ready() -> void:
 	_panes.add_theme_constant_override("separation", 0)
 	_panes.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_panes)
-	_nav = UITheme.panel(Color("182127"), 0, 10)
+	_nav = UITheme.panel(UITheme.SUNKEN, 0, 10)
 	var nav_content := UITheme.vbox(7)
-	_nav_title = UITheme.label(Game.L("즐겨찾기", "Bookmarks"), 12, Color("a4b2bd"))
+	_nav_title = UITheme.label(Game.L("즐겨찾기", "Bookmarks"), 12, UITheme.INK2)
 	_nav_title.custom_minimum_size.y = 24
 	nav_content.add_child(_nav_title)
 	_tabs = GridContainer.new()
@@ -360,14 +364,14 @@ func _browser_button(title: String, tooltip := "", accent := UITheme.TEXT2) -> B
 func _toolbar_arrow(glyph: String, tooltip: String) -> Button:
 	var button := _browser_button("", tooltip)
 	button.custom_minimum_size = Vector2(36, 36)
-	button.add_theme_stylebox_override("normal", UITheme.box(Color("26353e"), 7, SHELL_LINE))
-	button.add_theme_stylebox_override("hover", UITheme.box(Color("30444d"), 7, RELAY))
-	button.add_theme_stylebox_override("pressed", UITheme.box(Color("17252b"), 7, RELAY))
+	button.add_theme_stylebox_override("normal", UITheme.box(UITheme.RAISED, 7, SHELL_LINE))
+	button.add_theme_stylebox_override("hover", UITheme.box(UITheme.shift(UITheme.RAISED, 0.05), 7, RELAY))
+	button.add_theme_stylebox_override("pressed", UITheme.box(UITheme.shift(UITheme.RAISED, 0.1), 7, RELAY))
 	var centered := CenterContainer.new()
 	centered.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(centered)
 	centered.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	centered.add_child(Icon.make(glyph, Color("d8e4ea"), 19))
+	centered.add_child(Icon.make(glyph, UITheme.INK, 19))
 	return button
 
 
@@ -398,7 +402,7 @@ func _render() -> void:
 		b.add_theme_stylebox_override("normal", _site_button_style(Color(tint, 0.13) if sel else Color.TRANSPARENT, Color(tint, 0.39) if sel else Color.TRANSPARENT))
 		b.add_theme_stylebox_override("hover", _site_button_style(Color(tint, 0.10), Color(tint, 0.23)))
 		b.add_theme_stylebox_override("pressed", _site_button_style(Color(tint, 0.19), Color(tint, 0.42)))
-		b.add_theme_color_override("font_color", tint.lightened(0.14) if sel else Color("c0cbd5"))
+		b.add_theme_color_override("font_color", UITheme.shift(tint, 0.14) if sel else UITheme.INK2)
 		var mark := Art.icon_view(Art.website(s["id"]), 18)
 		b.add_child(mark)
 		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
@@ -473,7 +477,7 @@ func _site_title(title: String, points: int, color: Color) -> HBoxContainer:
 
 
 func _card() -> PanelContainer:
-	var c := UITheme.panel(UITheme.BG2, 10, 14, Color(1, 1, 1, 0.05))
+	var c := UITheme.panel(UITheme.BG2, 10, 14, UITheme.wash(0.05))
 	_body.add_child(c)
 	return c
 
@@ -780,7 +784,7 @@ func _shop() -> void:
 	_body.add_child(_photo(3, 158))
 	var grid := _new_tile_grid()
 	for it in ITEMS:
-		var card := UITheme.panel(UITheme.BG2, 10, 12, Color(1, 1, 1, 0.05))
+		var card := UITheme.panel(UITheme.BG2, 10, 12, UITheme.wash(0.05))
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UITheme.vbox(6)
 		var product_name := UITheme.wrap(Game.tx(it["name"]), 14, UITheme.TEXT)

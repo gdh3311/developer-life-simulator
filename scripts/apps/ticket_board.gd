@@ -4,7 +4,9 @@ extends VBoxContainer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Tickets := preload("res://scripts/story/tickets.gd")
-const GOLD := Color("f4c95d")
+var GOLD: Color:
+	get:
+		return UITheme.tint(Color("f4c95d"))
 
 var _busy := false
 
@@ -51,7 +53,7 @@ func _render() -> void:
 func _card(r: Array, is_active: bool, done: bool) -> Control:
 	var b = board()
 	var id: String = r[0]
-	var card := UITheme.panel(UITheme.BG2 if not is_active else UITheme.BG1, 10, 12, GOLD.darkened(0.5) if is_active else Color(1, 1, 1, 0.05))
+	var card := UITheme.panel(UITheme.BG2 if not is_active else UITheme.BG1, 10, 12, UITheme.recede(GOLD, 0.5) if is_active else UITheme.wash(0.05))
 	var v := UITheme.vbox(6)
 	card.add_child(v)
 	var head := UITheme.hbox(8)
@@ -125,7 +127,7 @@ class Histogram extends Control:
 		var mine_bucket := clampi(int(float(mine) / top * buckets), 0, buckets - 1)
 		for i in buckets:
 			var h: float = (size.y - 2.0) * float(counts[i]) / maxf(1.0, peak)
-			draw_rect(Rect2(i * w + 1.0, size.y - h, maxf(1.0, w - 2.0), h), Color("4b5563"))
+			draw_rect(Rect2(i * w + 1.0, size.y - h, maxf(1.0, w - 2.0), h), UITheme.INK3)
 		draw_rect(Rect2(mine_bucket * w + 1.0, 0, maxf(1.0, w - 2.0), size.y), Color("f4c95d"), false, 2.0)
 
 	func _notification(what: int) -> void:

@@ -3,9 +3,15 @@ extends VBoxContainer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Transfer := preload("res://scripts/services/aurora_transfer.gd")
-const ACCENT := Color("c4b5fd")
-const SURFACE := Color("1f1d34")
-const BORDER := Color("393650")
+var ACCENT: Color:
+	get:
+		return UITheme.tint(Color("c4b5fd"))
+var SURFACE: Color:
+	get:
+		return UITheme.RAISED
+var BORDER: Color:
+	get:
+		return UITheme.LINE
 
 var _body: VBoxContainer
 var _feedback := ""

@@ -104,7 +104,7 @@ static func archive() -> Array:
 
 
 func _archived(doc: Dictionary) -> Control:
-	var card := UITheme.panel(UITheme.BG1, 10, 12, Color(1, 1, 1, 0.04))
+	var card := UITheme.card_record()
 	var v := UITheme.vbox(6)
 	card.add_child(v)
 	var head := UITheme.hbox(8)
@@ -144,7 +144,7 @@ func _archived(doc: Dictionary) -> Control:
 
 func _form(spec: Dictionary) -> Control:
 	var key := _key(spec)
-	var card := UITheme.panel(UITheme.BG2, 10, 14, Color(1, 1, 1, 0.05))
+	var card := UITheme.card_info(14) if spec["done"] else UITheme.card_now()
 	var v := UITheme.vbox(8)
 	card.add_child(v)
 	var head := UITheme.hbox(8)
