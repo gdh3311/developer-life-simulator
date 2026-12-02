@@ -145,6 +145,8 @@
 
 새 인물 박지우. 지우는 문서와 접근성 문구에 강하고, 서버 동시성에 약하다.
 
+> 진행: **19일 차(M01~M03) 구현.** M01은 `docs/setup.md`의 막힌 세 줄(Node 22+, `npm test`, 작업 브랜치)을 고쳐야 Daniel이 승인하고 `handoff_quality`가 오른다. 훅 단계에 대한 답은 `flags.c07_hook`(explain/keep/drop)에 남는다. M02는 NPC PR `jw_shipping`을 그대로 쓰고 답한 방식이 `flags.c07_first_pr`와 `mentoring_evidence`에 남는다. M03은 `screen_state.ts`, 숨은 테스트는 "모르는 상태는 unknown, 어떤 입력도 failed 아님", AI 초안은 모르는 상태를 pending으로 둬서 CI에서 걸린다. 콘텐츠는 `tools/gen_chapter7_content.py`(node 자체 검사 포함). 20~21일 차가 생길 때까지 `Chapters.DATA[7].last_day`는 19이고, 19일 차가 끝나면 "콘텐츠 준비 중" 화면에서 지금까지의 결말을 볼 수 있다. 6→7장 시간 경과는 날짜 표시("열여섯 번째 달")와 Daniel의 첫 메시지로 처리했다. 테스트: `-Suite chapter7 -Profile prevent|recover`.
+
 | 업무 | 앱 | 하는 일 | 기록 |
 |---|---|---|---|
 | M01 지우의 계정 | Terminal, Docs | 지우가 `setup.md`를 따라 하다 막힌 줄 세 개를 찾아 고친다. 지우가 "이 설정 안 써도 되던데요"라고 하면 받아들일지 고른다 | `handoff_quality` 보정 |

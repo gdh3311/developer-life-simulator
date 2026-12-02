@@ -1065,6 +1065,7 @@ func _show_chapter6_ending() -> void:
 		_end_day_btn.visible = true
 		open_resource("browser", "aurora"))
 	v.add_child(receipt)
+	_add_continue_button(v, Game.L("챕터 7 시작하기  →", "Start Chapter 7  →"))
 	if not Story.can_continue_chapter():
 		# No later chapter yet: the story so far closes with the (provisional) composed ending.
 		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
@@ -1153,23 +1154,29 @@ func _show_content_summary() -> void:
 	_overlay.add_child(center)
 	var v := UITheme.vbox(16)
 	center.add_child(v)
+	var info: Dictionary = preload("res://scripts/story/chapters.gd").DATA[Game.chapter()]
+	var available := Story.chapter_missions(Game.chapter()).size()
+	var planned := int(info["planned"])
 	for item in [
-		UITheme.label("CHAPTER %d · %d / %d" % [Game.chapter(), Story.chapter_missions(Game.chapter()).size(), int(preload("res://scripts/story/chapters.gd").DATA[Game.chapter()]["planned"])], 14, UITheme.ACCENT),
-		UITheme.bold(Game.L("같은 요청, 하나의 주문", "The same request, one order"), 28),
-		UITheme.label(Game.L("고객 기록 조사 → 지연·재전송 재현 → 순차 요청 계약 검증", "Customer records → delay and retry reproduction → sequential contract verified"), 14, UITheme.TEXT2),
-		UITheme.label(Game.L("현재 제공되는 3개 업무를 마쳤습니다. 계획된 8개 중 나머지는 개발 중입니다.", "You finished the three available tasks. The remaining five of eight are in development."), 13, UITheme.MUTED),
-		UITheme.label(Game.L("동시 요청, 고객 환경 배포와 후속 확인은 아직 남아 있습니다.", "Concurrent requests, customer rollout, and follow-up are still pending."), 13, UITheme.WARN),
+		UITheme.label("CHAPTER %d · %d / %d" % [Game.chapter(), available, planned], 14, UITheme.ACCENT),
+		UITheme.bold(Game.tx(info["title"]), 28),
+		UITheme.label(Game.L("현재 제공되는 %d개 업무를 마쳤습니다. 계획된 %d개 중 나머지는 개발 중입니다.", "You finished the %d available tasks. The rest of the %d planned are in development.") % [available, planned], 13, UITheme.MUTED),
 	]:
 		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(item)
-	var back := UITheme.button(Game.L("파일과 실험 기록 돌아보기", "Review files and experiment history"), "primary")
+	var back := UITheme.button(Game.L("파일과 기록 돌아보기", "Review files and records"), "primary")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func() -> void:
 		_overlay.queue_free()
 		_overlay = null
 		_day_transitioning = false
 		_end_day_btn.visible = true)
 	v.add_child(back)
-
+	var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+	epilogue.name = "EpilogueButton"
+	epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	epilogue.pressed.connect(show_epilogue)
+	v.add_child(epilogue)
 
 # --- Effects ------------------------------------------------------------------
 

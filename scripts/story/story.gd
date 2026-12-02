@@ -50,6 +50,9 @@ const MISSIONS := [
 	preload("res://scripts/story/missions/c05_06_open_slowly.gd"),
 	preload("res://scripts/story/missions/c05_07_after_event.gd"),
 	preload("res://scripts/story/missions/c05_08_offer.gd"),
+	preload("res://scripts/story/missions/c07_01_setup.gd"),
+	preload("res://scripts/story/missions/c07_02_first_pr.gd"),
+	preload("res://scripts/story/missions/c07_03_screen_states.gd"),
 ]
 const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")

@@ -1,0 +1,259 @@
+extends Node
+## Chapter 7, day 19, on the real Git workspace with Node tests and hidden CI.
+## prevent (ko): explains the hook, fixes all three setup lines at once, comments on the faulty line
+##   of Jiwoo's PR (explained), fixes the screen states by hand.
+## recover (en): drops the hook, fixes only two lines first (Daniel sends it back), takes over
+##   Jiwoo's PR (takeover), AI draft for the screen states fails hidden CI, then the real fix.
+## Both: chapter 6 → 7 with the time skip, the day ends in the content-paused state.
+
+const DocsApp := preload("res://scripts/apps/docs_app.gd")
+var _checks := 0
+var _failures := 0
+var _profile := "prevent"
+var _terminal: Control
+var _ide: Control
+var _running := false
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	_checks += 1
+	print("C07_CHECK: ", message, " = ", ok)
+	if not ok:
+		_failures += 1
+		push_error(message)
+
+
+func wait_until(predicate: Callable, label: String, seconds := 60.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while not predicate.call() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	var ok := bool(predicate.call())
+	check(ok, label)
+	return ok
+
+
+func active(id: String) -> bool:
+	return Story.active != null and Story.active.id == id and Story.status(id) == "active" and Story.active.data().get("_intro_complete", false)
+
+
+func command(line: String) -> void:
+	await _terminal._execute(_terminal.tokenize(line))
+
+
+func edit(path: String, content: String) -> void:
+	_ide.open_file(path)
+	_ide._code.text = content
+	_ide.save()
+	await get_tree().create_timer(0.1, true, false, true).timeout
+
+
+func _answer_for(key: String) -> String:
+	match key:
+		"c07_hook": return "drop" if _profile == "recover" else "explain"
+	return ""
+
+
+func _process(_delta: float) -> void:
+	if not _running:
+		return
+	for message in Game.state["chat"].duplicate():
+		if message["answered"] == "" and not message["choices"].is_empty():
+			var answer := _answer_for(String(message["key"]))
+			if answer != "":
+				Game.answer(int(message["id"]), answer)
+				return
+
+
+func _run() -> void:
+	if not String(ProjectSettings.get_setting("application/config/name")).begins_with("codien-gameplay-qa-"):
+		get_tree().quit(2)
+		return
+	var args := OS.get_cmdline_user_args()
+	if "--profile" in args:
+		_profile = args[args.find("--profile") + 1]
+	Game.lang = "en" if _profile == "recover" else "ko"
+	Engine.time_scale = 8.0
+	get_tree().root.size = Vector2i(1000, 700)
+	get_tree().root.content_scale_size = Vector2i(1000, 700)
+	Game.reset_state()
+	Story.evidence = Story.Evidence.new()
+	Story.npc_prs = Story.NpcPrs.new()
+	check((await Workspace.prepare()).get("ok", false), "mounted isolated real Git workspace")
+	_terminal = preload("res://scripts/desktop/terminal_app.gd").new()
+	_ide = preload("res://scripts/desktop/ide_app.gd").new()
+	add_child(_terminal)
+	add_child(_ide)
+	_terminal.visible = false
+	_ide.visible = false
+	await command('git config user.name "Chapter Seven"')
+	await command("git config user.email seven@example.invalid")
+	_running = true
+	await _into_chapter7()
+	await _m01()
+	await _m02()
+	await _m03()
+	await _end_of_day()
+	finish()
+
+
+## A finished chapter 6 save moves to day 19: chapter 7, month sixteen.
+func _into_chapter7() -> void:
+	Game.state["player_name"] = "Chapter Seven"
+	Game.state["rank"] = 2
+	for m in Story.missions():
+		if m.chapter <= 6:
+			Game.state["story"][m.id] = {"status": "done", "obj": {}, "data": {}}
+	Game.state["day"] = 18
+	Game.state["day_done"] = true
+	check(Story.can_continue_chapter(), "a finished chapter 6 can continue into chapter 7")
+	Game.next_day()
+	Story.start_day(Game.day())
+	check(Game.day() == 19 and Game.chapter() == 7, "day 19 is chapter 7")
+	check(Game.date_text().contains("열여섯 번째 달") or Game.date_text().contains("Month sixteen"), "the date shows the time skip (month sixteen)")
+
+
+func _m01() -> void:
+	if not await wait_until(func() -> bool: return active("c07_01"), "M01 starts"):
+		return
+	check(Game.state["rel"].has("jiwoo"), "Jiwoo joins the team")
+	await wait_until(func() -> bool: return Story.active.data().has("hook"), "Jiwoo's question about the hook step is answered")
+	await command("git switch main")
+	await command("git pull")
+	check(Story.active.is_done("sync") and Workspace.read_file("docs/setup.md").contains("test:all"), "setup.md arrives with the broken lines")
+	await command("git switch -c docs/setup-fixes")
+	var fixed := Workspace.content("c07/setup_fixed.md")
+	var pr := {}
+	if _profile == "recover":
+		# Two of three: the Node version stays wrong.
+		var partial := fixed.replace("Node.js 22 이상을 설치합니다. (테스트가 `--experimental-strip-types`를 씁니다)", "Node.js 18을 설치합니다.") \
+			.replace("Install Node.js 22 or newer. (The tests use `--experimental-strip-types`.)", "Install Node.js 18.")
+		await edit("docs/setup.md", partial)
+		await command("git add .")
+		await command('git commit -m "docs: fix setup steps"')
+		await command("git push")
+		check(not Story.active.is_done("docfix"), "recover: two of three lines is not done yet")
+		var opened := await CodeHub.open_pr("docs/setup-fixes", "docs: fix setup steps", "Fixes the steps Jiwoo got stuck on.")
+		pr = opened.get("pr", {})
+		if not await wait_until(func() -> bool: return pr.get("review", {}).get("state", "") == "changes", "recover: Daniel sends it back"):
+			return
+		check(pr["timeline"].any(func(e: Dictionary) -> bool: return Game.tx(e.get("text", "")).contains("Node")), "recover: the review names the line that's left")
+		await edit("docs/setup.md", fixed)
+		await command("git add .")
+		await command('git commit -m "docs: node 22+"')
+		await command("git push")
+	else:
+		await edit("docs/setup.md", fixed)
+		await command("git add .")
+		await command('git commit -m "docs: fix the three setup steps"')
+		await command("git push")
+		var opened := await CodeHub.open_pr("docs/setup-fixes", "docs: fix setup steps", "Fixes the steps Jiwoo got stuck on.")
+		pr = opened.get("pr", {})
+	check(Story.status("c07_01") == "done" or Story.active.is_done("docfix"), "all three lines fixed")
+	if not await wait_until(func() -> bool: return pr.get("state", "") == "merged", "M01: the docs PR merges"):
+		return
+	await wait_until(func() -> bool: return Story.status("c07_01") == "done", "M01 done")
+	check(Story.evidence.at_least("handoff_quality", "documented"), "handoff_quality is documented")
+	check(Game.state["flags"].get("c07_hook", "") == ("drop" if _profile == "recover" else "explain"), "the hook answer is remembered")
+	await command("git switch main")
+	await command("git pull")
+
+
+func _m02() -> void:
+	if not await wait_until(func() -> bool: return active("c07_02") and int(Story.active.data().get("pr", 0)) > 0, "M02: Jiwoo opens her PR"):
+		return
+	var pr := CodeHub.get_pr(int(Story.active.data()["pr"]))
+	check(pr.get("author", "") == "jiwoo" and pr["flags"].get("npc_spec", "") == "jw_shipping", "it is Jiwoo's shipping-fee PR")
+	if not await wait_until(func() -> bool: return pr["ci"]["state"] in ["pass", "fail"], "M02: her own tests run"):
+		return
+	if _profile == "recover":
+		Story.npc_prs.takeover_hint(int(pr["id"]))
+		await command("git fetch")
+		await command("git switch jiwoo/shipping-weight")
+		await command("git pull")
+		await edit("src/shipping/fee.ts", Workspace.content("npc/jw_shipping/fee_fixed.ts"))
+		await command("git add .")
+		await command('git commit -m "fix: round partial kg up"')
+		await command("git push")
+	else:
+		CodeHub.submit_comments(int(pr["id"]), "concern", [{"file": "src/shipping/fee.ts", "line": 4, "text": "  const extra = Math.round(weightKg - 2);"}],
+			"정책은 모자란 무게도 1kg이에요. 2.3kg으로 확인해 보세요.")
+	if not await wait_until(func() -> bool: return Story.status("c07_02") == "done", "M02 done (the PR is merged)", 90.0):
+		return
+	var want := "takeover" if _profile == "recover" else "comment"
+	check(Game.state["flags"].get("c07_first_pr", "") == want, "the way of answering is remembered (%s)" % want)
+	check(Story.evidence.grade("mentoring_evidence") == ("takeover" if _profile == "recover" else "explained"), "mentoring_evidence: %s" % Story.evidence.grade("mentoring_evidence"))
+	var said: Array = (Game.state["chat"] as Array).filter(func(m: Dictionary) -> bool: return m["from"] in ["daniel", "jiwoo"]).map(func(m: Dictionary) -> String: return Game.tx(m["text"]))
+	if _profile == "recover":
+		check(said.any(func(s: String) -> bool: return s.contains("how will Jiwoo spot")), "recover: Daniel asks what Jiwoo learned")
+	else:
+		check(said.any(func(s: String) -> bool: return s.contains("1kg이었네요")), "prevent: Jiwoo learned from the comment")
+	await command("git switch main")
+	await command("git pull")
+
+
+func _m03() -> void:
+	if not await wait_until(func() -> bool: return active("c07_03"), "M03 starts"):
+		return
+	await command("git switch main")
+	await command("git pull")
+	check(Story.active.is_done("sync") and FileAccess.file_exists(Workspace.resolve("src/orders/screen_state.ts")), "M03: the mapping arrives via pull")
+	await command("git switch -c fix/screen-states")
+	await command("npm test")
+	check(not Story.active.is_done("mapfix"), "M03: the shipped status fails the public tests")
+	var fixed := Workspace.content("c07/screen_state_fixed.ts")
+	var pr := {}
+	if _profile == "recover":
+		var ai := preload("res://scripts/apps/ai_app.gd").new()
+		add_child(ai)
+		check(ai._on_delegate(true), "M03: AICode applies its draft")
+		ai.queue_free()
+		await command("npm test")
+		check(Story.active.is_done("mapfix"), "M03: the AI draft passes the public tests")
+		pr = await _ship("fix/screen-states", "fix: screen states (AI draft)")
+		if pr.is_empty() or not await wait_until(func() -> bool: return pr["ci"]["state"] == "fail", "M03: hidden CI catches 'unknown shown as pending'"):
+			return
+		check(pr["timeline"].any(func(e: Dictionary) -> bool: return e["from"] == "sophie"), "M03: Sophie explains the third state")
+		await edit("src/orders/screen_state.ts", fixed)
+		await command("npm test")
+		await command("git add .")
+		await command('git commit -m "fix: unknown statuses show unknown"')
+		await command("git push")
+	else:
+		await edit("src/orders/screen_state.ts", fixed)
+		await command("npm test")
+		check(Story.active.is_done("mapfix"), "M03: the fix passes the public tests")
+		pr = await _ship("fix/screen-states", "fix: screen states")
+	if pr.is_empty() or not await wait_until(func() -> bool: return pr["state"] == "merged", "M03: merged after hidden CI and review"):
+		return
+	await wait_until(func() -> bool: return Story.status("c07_03") == "done", "M03 done")
+	check(Game.rel("sophie", "agree") > 35, "Sophie's alignment rises")
+
+
+func _ship(branch: String, title: String) -> Dictionary:
+	await command("git add .")
+	await command('git commit -m "%s"' % title)
+	await command("git push")
+	var opened := await CodeHub.open_pr(branch, title, "Scope and verification described; tests included.")
+	check(opened.get("ok", false), "opened PR " + branch)
+	return opened.get("pr", {})
+
+
+func _end_of_day() -> void:
+	await wait_until(func() -> bool: return Game.state["day_done"], "day 19 ends after the three tasks")
+	check(not Story.can_continue_chapter(), "chapter 7 has no more content yet")
+	check(Story.chapter_missions(7).size() == 3, "three of eight chapter 7 tasks exist")
+
+
+func finish() -> void:
+	_running = false
+	print("CHAPTER7_QA: %d checks, %d failures" % [_checks, _failures])
+	await get_tree().create_timer(0.1, true, false, true).timeout
+	Sfx.stop_all()
+	for player in Sfx._players + [Sfx._featured] + Sfx._score_players.values():
+		player.stream = null
+	await get_tree().create_timer(0.3, true, false, true).timeout
+	get_tree().quit(0 if _failures == 0 else 1)
