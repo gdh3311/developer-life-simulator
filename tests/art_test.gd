@@ -83,7 +83,41 @@ func _run() -> void:
 	check((models._plate[0] as ShaderMaterial).get_shader_parameter("albedo") == DeskModels.FOG, "from Mid-level the nameplate turns metal")
 	if _screens():
 		_sheet()
+	await _ui_modes()
 	finish()
+
+
+## The OS in both colour modes: a fresh desk per mode with three apps open and a toast.
+func _ui_modes() -> void:
+	const UITheme := preload("res://scripts/ui/ui_theme.gd")
+	check((await Workspace.prepare()).get("ok", false), "the company repository is mounted for DevIDE")
+	for mode in ["light", "dark"]:
+		_main.queue_free()
+		await get_tree().process_frame
+		UITheme.set_mode(mode)
+		check(UITheme.TEXT == UITheme.INK and UITheme.BG2 == UITheme.SURFACE, "%s: old colour names follow the tokens" % mode)
+		check((UITheme.TEXT.get_luminance() < 0.3) == (mode == "light"), "%s: text is dark on paper, light on ink" % mode)
+		_main = MainScene.instantiate()
+		get_tree().root.add_child(_main)
+		var deadline := Time.get_ticks_msec() + 15000
+		while not _main._screen_powered and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		await pause(0.9)
+		_main._desktop._boot.visible = false
+		_main._room.time_override = 13 * 60 if mode == "light" else 21 * 60 + 30
+		_main._apply_view("close", true)
+		for app in ["dashboard", "docs", "ide"]:
+			_main._desktop.open_app(app)
+			await pause(0.25)
+		Game.notify("dashboard", "📒 내 기록", "중복 요청 처리 → 동시 요청까지 확인")
+		await pause(0.6)
+		check(_main._desktop.top_window_app() == "ide", "%s: apps open on the desk" % mode)
+		check(UITheme.font() is FontFile and UITheme.font(true) is FontFile, "bundled Pretendard and D2Coding load")
+		if _screens():
+			await RenderingServer.frame_post_draw
+			var image := get_viewport().get_texture().get_image()
+			check(image.save_png(OS.get_environment("CODIEN_QA_OUTPUT").path_join("ui_%s.png" % mode)) == OK, "exported ui " + mode)
+	UITheme.set_mode("dark")
 
 
 func _presets() -> void:

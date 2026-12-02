@@ -166,7 +166,7 @@
 
 1. **렌더 언어 시제품.** *(완료: `shaders/toon.gdshader`, `shaders/toon_outline.gdshader`, `scripts/room/lighting.gd`.)* 툰 셰이더와 시간대 조명을 책상 소품과 벽에 적용하고 옛 모습과 비교한다.
 2. **세상 전체.** 상점 소품 전부, 도시, 3D 메모지·명패·코르크 보드. *(완료. 옛 모습 경로는 지웠다. 소품 색은 팔레트의 가장 가까운 명도 단계로 65% 끌어당기고(`DeskModels.palette_color`), 발광색은 Coral → Sage 띠로 바꾼다. 도시는 `city_facade.gdshader`가 같은 프리셋을 읽는다. 명패는 Coral 테두리에 종이(주니어 II) → 금속(미드레벨). 벽 포스터는 코르크 보드가 됐다. 메모지 두 장은 3D 대신 팔레트 종이 + 잉크 테두리의 2D로 남겼다(모니터 베젤과 창에 붙어 있어 3D 뷰 밖이다). 쓰지 않게 된 `content/desk/walnut-surface.png`, `content/room/window_*.png`는 아직 지우지 않았다. 비교: `-Suite art -Screenshots` → `build/art-qa/art_compare.png`, 위 줄 기본 책상, 아래 줄 상점 소품.)*
-3. **UI 토큰과 글꼴.** 라이트/다크 테마, 창 머리, 독, 알림, 코드 편집기 테마.
+3. **UI 토큰과 글꼴.** 라이트/다크 테마, 창 머리, 독, 알림, 코드 편집기 테마. *(완료: `UITheme`이 의미 토큰과 두 벌의 값을 갖고, 옛 이름은 토큰을 가리킨다(`set_mode("light"|"dark")`). Pretendard·D2Coding을 `content/fonts/`에 넣었다(SIL OFL, 라이선스 파일 함께). 창 머리·독·알림·상단 막대·바탕화면·코드 색을 바꿨다. **기본은 아직 다크**다. 앱 안에 하드코딩된 흰 글씨·흰 반투명이 132곳 남아 있어 라이트에서 깨지므로, 4단계에서 그것들을 토큰으로 바꾼 뒤 라이트를 기본으로 하고 밤에 다크로 넘어가게 한다. 비교: `-Suite art -Screenshots` → `build/art-qa/ui_light.png`, `ui_dark.png`.)*
 4. **앱별 정리.** 하드코딩 색 284곳을 교체하고 세 가지 카드로 위계를 잡는다. 대시보드와 CodeHub부터.
 5. **웹 이미지.** 기사 사진과 상품 사진을 3D 렌더로 교체한다.
 

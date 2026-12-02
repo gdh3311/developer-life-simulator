@@ -44,9 +44,9 @@ func setup(id: String, title: String, accent: Color, icon_name: String, content:
 	var frame := Panel.new()
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame_style = UITheme.box(Color("1c232c"), 10, Color("424e60"), 0)
+	_frame_style = UITheme.box(UITheme.SURFACE, 10, UITheme.LINE, 0)
 	_frame_style.shadow_size = 20
-	_frame_style.shadow_color = Color(0.02, 0.03, 0.05, 0.60)
+	_frame_style.shadow_color = Color(0.09, 0.10, 0.14, 0.22 if UITheme.is_light() else 0.55)
 	_frame_style.shadow_offset = Vector2(0, 8)
 	frame.add_theme_stylebox_override("panel", _frame_style)
 	add_child(frame)
@@ -58,7 +58,7 @@ func setup(id: String, title: String, accent: Color, icon_name: String, content:
 	_bar.offset_top = 1.0
 	_bar.offset_bottom = BAR_H
 	_bar.mouse_default_cursor_shape = Control.CURSOR_MOVE
-	_title_style = UITheme.box(Color("252e3a"), 9, Color("364252"))
+	_title_style = UITheme.box(UITheme.SURFACE, 9, UITheme.LINE)
 	_title_style.corner_radius_bottom_left = 0
 	_title_style.corner_radius_bottom_right = 0
 	_title_style.set_border_width_all(0)
@@ -74,13 +74,14 @@ func setup(id: String, title: String, accent: Color, icon_name: String, content:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar.add_child(row)
 
-	var mark := UITheme.panel(Color(_accent, 0.15), 6, 0, Color(_accent, 0.34))
-	mark.custom_minimum_size = Vector2(27, 27)
+	var mark := PanelContainer.new()
+	mark.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	mark.custom_minimum_size = Vector2(24, 27)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var centered_mark := CenterContainer.new()
 	centered_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	centered_mark.add_child(Icon.make(icon_name, _accent.lightened(0.18), 21 if icon_name == "relay" else 17))
+	centered_mark.add_child(Icon.make(icon_name, UITheme.INK, 21 if icon_name == "relay" else 17))
 	mark.add_child(centered_mark)
 	row.add_child(mark)
 
@@ -126,7 +127,7 @@ func setup(id: String, title: String, accent: Color, icon_name: String, content:
 	_grip.offset_right = -2.0
 	_grip.offset_bottom = -2.0
 	_grip.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
-	var groove := Icon.make("resize_grip", Color("748396"), 13)
+	var groove := Icon.make("resize_grip", UITheme.INK3, 13)
 	_grip.add_child(groove)
 	groove.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_grip.gui_input.connect(_on_grip_input)
@@ -144,9 +145,9 @@ func _title_button(icon_name: String, tooltip: String, danger := false) -> Butto
 	button.custom_minimum_size = Vector2(30, 28)
 	button.tooltip_text = tooltip
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var hover := Color("652f3b") if danger else Color("394656")
-	var pressed := Color("873d4c") if danger else Color("47596c")
-	button.add_theme_stylebox_override("normal", UITheme.box(Color("202834"), 5, Color("384454")))
+	var hover := Color(UITheme.ERR, 0.22) if danger else UITheme.wash(0.08)
+	var pressed := Color(UITheme.ERR, 0.34) if danger else UITheme.wash(0.14)
+	button.add_theme_stylebox_override("normal", UITheme.box(Color.TRANSPARENT, 5))
 	button.add_theme_stylebox_override("hover", UITheme.box(hover, 5))
 	button.add_theme_stylebox_override("pressed", UITheme.box(pressed, 5))
 	button.add_theme_stylebox_override("focus", UITheme.box(Color.TRANSPARENT, 5, _accent))
@@ -154,13 +155,14 @@ func _title_button(icon_name: String, tooltip: String, danger := false) -> Butto
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.add_child(Icon.make(icon_name, Color("d0dbe8"), 15))
+	center.add_child(Icon.make(icon_name, UITheme.INK2, 15))
 	return button
 
 
 func set_active(active: bool) -> void:
-	_frame_style.border_color = Color("667689") if active else Color("374353")
-	_title_style.bg_color = Color("293442").lerp(_accent, 0.07) if active else Color("212933")
+	_frame_style.border_color = UITheme.shift(UITheme.LINE, 0.12) if active else UITheme.LINE
+	_title_style.bg_color = UITheme.SURFACE if active else UITheme.SUNKEN
+	_title_style.border_color = UITheme.ACCENT if active else UITheme.LINE
 	_title.add_theme_color_override("font_color", UITheme.TEXT if active else UITheme.TEXT2)
 
 

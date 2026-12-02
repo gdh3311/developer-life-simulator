@@ -1,37 +1,126 @@
 extends RefCounted
 ## Shared palette, fonts, theme and small UI building blocks.
+## Colours are semantic tokens (docs/ART_DIRECTION.md 5.1) with a light (paper) and a dark set.
+## The old names (BG0..BG3, LINE, TEXT, TEXT2, MUTED, ACCENT, OK, WARN, ERR) point at the tokens,
+## so existing screens follow the mode. Call set_mode() before building UI; build() reads the tokens.
 
-const UI_FONTS := ["Pretendard", "Malgun Gothic", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans CJK KR", "sans-serif"]
-const MONO_FONTS := ["D2Coding", "Cascadia Mono", "Consolas", "Menlo", "monospace"]
+## Bundled fonts (content/fonts, SIL OFL); system fonts are the fallback for missing glyphs.
+const FONT_FILES := {
+	"ui": "res://content/fonts/Pretendard-Regular.otf",
+	"ui_bold": "res://content/fonts/Pretendard-SemiBold.otf",
+	"mono": "res://content/fonts/D2Coding-Regular.ttf",
+	"mono_bold": "res://content/fonts/D2Coding-Bold.ttf",
+}
+const UI_FONTS := ["Pretendard", "Malgun Gothic", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "sans-serif"]
+const MONO_FONTS := ["D2Coding", "Cascadia Mono", "Consolas", "Menlo", "Segoe UI Emoji", "monospace"]
 
-const BG0 := Color("0d1016")
-const BG1 := Color("12161e")
-const BG2 := Color("181d27")
-const BG3 := Color("212735")
-const LINE := Color("2a3140")
-const TEXT := Color("e6e9ef")
-const TEXT2 := Color("aab3c2")
-const MUTED := Color("6f7a8c")
-const ACCENT := Color("5b8cff")
-const OK := Color("3ddc84")
-const WARN := Color("f5a524")
-const ERR := Color("ff5c6c")
+const MODES := {
+	"light": {
+		"desk": Color("efe9df"), "surface": Color("fbf8f3"), "raised": Color("ffffff"), "sunken": Color("f1ece3"),
+		"line": Color("e2dacd"), "ink": Color("22252c"), "ink2": Color("5b606b"), "ink3": Color("9097a3"),
+		"accent": Color("e8563a"), "accent_soft": Color("fce3dc"), "on_accent": Color("ffffff"),
+		"ok": Color("2f9461"), "warn": Color("c7811f"), "err": Color("d1433f"),
+	},
+	"dark": {
+		"desk": Color("14161b"), "surface": Color("1d2026"), "raised": Color("262a32"), "sunken": Color("181a1f"),
+		"line": Color("343944"), "ink": Color("ece7df"), "ink2": Color("a9aeb8"), "ink3": Color("6e7480"),
+		"accent": Color("ff7a5c"), "accent_soft": Color("3a2620"), "on_accent": Color("1d2026"),
+		"ok": Color("4cc48a"), "warn": Color("f0ae4a"), "err": Color("ff6e66"),
+	},
+}
+
+static var mode := "dark"
+static var DESK: Color
+static var SURFACE: Color
+static var RAISED: Color
+static var SUNKEN: Color
+static var INK: Color
+static var INK2: Color
+static var INK3: Color
+static var ACCENT_SOFT: Color
+static var ON_ACCENT: Color
+# Old names, kept so every screen follows the tokens.
+static var BG0: Color
+static var BG1: Color
+static var BG2: Color
+static var BG3: Color
+static var LINE: Color
+static var TEXT: Color
+static var TEXT2: Color
+static var MUTED: Color
+static var ACCENT: Color
+static var OK: Color
+static var WARN: Color
+static var ERR: Color
 
 static var _cache := {}
+
+
+static func _static_init() -> void:
+	set_mode("dark")
+
+
+static func set_mode(m: String) -> void:
+	mode = m if MODES.has(m) else "dark"
+	var c: Dictionary = MODES[mode]
+	DESK = c["desk"]
+	SURFACE = c["surface"]
+	RAISED = c["raised"]
+	SUNKEN = c["sunken"]
+	INK = c["ink"]
+	INK2 = c["ink2"]
+	INK3 = c["ink3"]
+	ACCENT_SOFT = c["accent_soft"]
+	ON_ACCENT = c["on_accent"]
+	BG0 = DESK
+	BG1 = SUNKEN
+	BG2 = SURFACE
+	BG3 = RAISED
+	LINE = c["line"]
+	TEXT = INK
+	TEXT2 = INK2
+	MUTED = INK3
+	ACCENT = c["accent"]
+	OK = c["ok"]
+	WARN = c["warn"]
+	ERR = c["err"]
+
+
+static func is_light() -> bool:
+	return mode == "light"
+
+
+## A hover/pressed step: lighter on dark surfaces, darker on light ones.
+static func shift(c: Color, amount: float) -> Color:
+	return c.darkened(amount) if is_light() else c.lightened(amount)
+
+
+## A translucent ink wash (scrollbars, empty bar tracks) that shows on either mode.
+static func wash(alpha: float) -> Color:
+	return Color(INK, alpha)
 
 
 static func font(mono := false, bold := false) -> Font:
 	var key := "%s-%s" % [mono, bold]
 	if not _cache.has(key):
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(MONO_FONTS if mono else UI_FONTS)
-		f.font_weight = 700 if bold else 400
-		f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		f.hinting = TextServer.HINTING_LIGHT
-		f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+		var fallback := SystemFont.new()
+		fallback.font_names = PackedStringArray(MONO_FONTS if mono else UI_FONTS)
+		fallback.font_weight = 600 if bold else 400
+		fallback.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		fallback.hinting = TextServer.HINTING_LIGHT
+		fallback.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+		var path: String = FONT_FILES[("mono" if mono else "ui") + ("_bold" if bold else "")]
+		var f: Font = fallback
+		if ResourceLoader.exists(path):
+			var file := load(path) as FontFile
+			if file != null:
+				file.fallbacks = [fallback]
+				file.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+				file.hinting = TextServer.HINTING_LIGHT
+				file.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+				f = file
 		_cache[key] = f
 	return _cache[key]
-
 
 static func build() -> Theme:
 	var t := Theme.new()
@@ -42,12 +131,12 @@ static func build() -> Theme:
 	t.set_color("font_color", "TooltipLabel", TEXT)
 	# Buttons
 	t.set_stylebox("normal", "Button", box(BG3, 7, LINE, 7))
-	t.set_stylebox("hover", "Button", box(BG3.lightened(0.08), 7, LINE.lightened(0.2), 7))
+	t.set_stylebox("hover", "Button", box(shift(BG3, 0.06), 7, shift(LINE, 0.2), 7))
 	t.set_stylebox("pressed", "Button", box(BG2, 7, LINE, 7))
 	t.set_stylebox("disabled", "Button", box(BG2, 7, BG3, 7))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_color("font_color", "Button", TEXT)
-	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_hover_color", "Button", INK)
 	t.set_color("font_disabled_color", "Button", MUTED)
 	# Inputs
 	t.set_stylebox("normal", "LineEdit", box(BG1, 6, LINE, 8))
@@ -55,26 +144,26 @@ static func build() -> Theme:
 	t.set_stylebox("normal", "TextEdit", box(BG1, 6, LINE, 8))
 	t.set_stylebox("focus", "TextEdit", box(BG1, 6, ACCENT, 8))
 	t.set_stylebox("normal", "OptionButton", box(BG3, 6, LINE, 7))
-	t.set_stylebox("hover", "OptionButton", box(BG3.lightened(0.06), 6, LINE, 7))
+	t.set_stylebox("hover", "OptionButton", box(shift(BG3, 0.05), 6, LINE, 7))
 	t.set_stylebox("panel", "PopupMenu", box(BG2, 6, LINE, 6))
 	# Scrollbars
-	var grab := box(Color(1, 1, 1, 0.14), 4)
+	var grab := box(wash(0.16), 4)
 	t.set_stylebox("grabber", "VScrollBar", grab)
-	t.set_stylebox("grabber_highlight", "VScrollBar", box(Color(1, 1, 1, 0.24), 4))
-	t.set_stylebox("grabber_pressed", "VScrollBar", box(Color(1, 1, 1, 0.3), 4))
+	t.set_stylebox("grabber_highlight", "VScrollBar", box(wash(0.26), 4))
+	t.set_stylebox("grabber_pressed", "VScrollBar", box(wash(0.32), 4))
 	t.set_stylebox("scroll", "VScrollBar", box(Color(0, 0, 0, 0), 4, Color(0, 0, 0, 0), 2))
 	t.set_stylebox("grabber", "HScrollBar", grab)
 	t.set_stylebox("scroll", "HScrollBar", box(Color(0, 0, 0, 0), 4, Color(0, 0, 0, 0), 2))
 	# Tree / ItemList / tabs
 	t.set_stylebox("panel", "Tree", box(BG1, 0, Color(0, 0, 0, 0), 6))
-	t.set_stylebox("selected", "Tree", box(ACCENT.darkened(0.55), 4))
-	t.set_stylebox("selected_focus", "Tree", box(ACCENT.darkened(0.5), 4))
+	t.set_stylebox("selected", "Tree", box(ACCENT_SOFT, 4))
+	t.set_stylebox("selected_focus", "Tree", box(ACCENT_SOFT, 4))
 	t.set_stylebox("focus", "Tree", StyleBoxEmpty.new())
 	t.set_color("font_color", "Tree", TEXT2)
-	t.set_color("font_selected_color", "Tree", Color.WHITE)
+	t.set_color("font_selected_color", "Tree", INK)
 	t.set_stylebox("tab_selected", "TabContainer", box(BG2, 0, Color(0, 0, 0, 0), 8))
 	t.set_stylebox("tab_unselected", "TabContainer", box(BG1, 0, Color(0, 0, 0, 0), 8))
-	t.set_stylebox("tab_hovered", "TabContainer", box(BG2.lightened(0.03), 0, Color(0, 0, 0, 0), 8))
+	t.set_stylebox("tab_hovered", "TabContainer", box(shift(BG2, 0.03), 0, Color(0, 0, 0, 0), 8))
 	t.set_stylebox("panel", "TabContainer", box(BG2, 0))
 	t.set_color("font_selected_color", "TabContainer", TEXT)
 	t.set_color("font_unselected_color", "TabContainer", MUTED)
@@ -130,7 +219,7 @@ static func chip(text: String, color: Color) -> PanelContainer:
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 2
 	p.add_theme_stylebox_override("panel", sb)
-	p.add_child(label(text, 11, color.lightened(0.25)))
+	p.add_child(label(text, 11, color.darkened(0.25) if is_light() else color.lightened(0.25)))
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return p
 
@@ -142,11 +231,13 @@ static func button(text: String, kind := "default") -> Button:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var col: Color = {"primary": ACCENT, "ok": OK.darkened(0.25), "danger": ERR.darkened(0.2)}.get(kind, Color(0, 0, 0, 0))
 	if col.a > 0.0:
-		b.add_theme_stylebox_override("normal", box(col.darkened(0.15), 7, Color(0, 0, 0, 0), 7))
-		b.add_theme_stylebox_override("hover", box(col, 7, Color(0, 0, 0, 0), 7))
-		b.add_theme_stylebox_override("pressed", box(col.darkened(0.3), 7, Color(0, 0, 0, 0), 7))
+		b.add_theme_stylebox_override("normal", box(col, 7, Color(0, 0, 0, 0), 7))
+		b.add_theme_stylebox_override("hover", box(shift(col, 0.08), 7, Color(0, 0, 0, 0), 7))
+		b.add_theme_stylebox_override("pressed", box(col.darkened(0.2), 7, Color(0, 0, 0, 0), 7))
 		b.add_theme_stylebox_override("disabled", box(BG3, 7, Color(0, 0, 0, 0), 7))
-		b.add_theme_color_override("font_color", Color.WHITE)
+		var on := ON_ACCENT if kind == "primary" else Color.WHITE
+		b.add_theme_color_override("font_color", on)
+		b.add_theme_color_override("font_hover_color", on)
 		b.add_theme_font_override("font", font(false, true))
 	return b
 
@@ -161,8 +252,8 @@ static func choice_button(text: String) -> Button:
 	b.add_theme_stylebox_override("normal", box(Color(ACCENT, 0.06), 8, Color(ACCENT, 0.55), 9))
 	b.add_theme_stylebox_override("hover", box(Color(ACCENT, 0.18), 8, ACCENT, 9))
 	b.add_theme_stylebox_override("pressed", box(Color(ACCENT, 0.28), 8, ACCENT, 9))
-	b.add_theme_color_override("font_color", ACCENT.lightened(0.45))
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_color", shift(ACCENT, 0.3))
+	b.add_theme_color_override("font_hover_color", INK)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b
 
@@ -177,7 +268,7 @@ static func bar(value: float, color: Color, width := 120.0) -> Control:
 	var back := Panel.new()
 	back.custom_minimum_size = Vector2(width, 6)
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.add_theme_stylebox_override("panel", box(Color(1, 1, 1, 0.07), 3))
+	back.add_theme_stylebox_override("panel", box(wash(0.08), 3))
 	var fill := Panel.new()
 	fill.add_theme_stylebox_override("panel", box(color, 3))
 	fill.anchor_bottom = 1.0

@@ -310,11 +310,12 @@ func notify(app_id: String, title: String, body: String) -> void:
 	var app := _app(app_id)
 	if app.is_empty():
 		app = {"name": "NEXORA", "color": UITheme.TEXT2, "icon": "bell"}
-	var accent: Color = app["color"]
+	# Toasts are raised cards with an ink glyph; records and achievements (Dashboard) get coral.
+	var accent: Color = UITheme.ACCENT if app_id == "dashboard" else UITheme.INK
 	var card := PanelContainer.new()
-	var sb := UITheme.box(Color(0.09, 0.1, 0.14, 0.97), 12, Color(1, 1, 1, 0.08), 12, 1, 0)
-	sb.shadow_size = 16
-	sb.shadow_color = Color(0, 0, 0, 0.4)
+	var sb := UITheme.box(UITheme.RAISED, 12, UITheme.LINE, 12, 1, 0)
+	sb.shadow_size = 14
+	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.14 if UITheme.is_light() else 0.4)
 	card.add_theme_stylebox_override("panel", sb)
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var row := UITheme.hbox(10)
@@ -324,7 +325,7 @@ func notify(app_id: String, title: String, body: String) -> void:
 		row.add_child(UITheme.avatar(npc, 30))
 	else:
 		var holder := PanelContainer.new()
-		holder.add_theme_stylebox_override("panel", UITheme.box(Color(accent, 0.18), 8, Color(0, 0, 0, 0), 6))
+		holder.add_theme_stylebox_override("panel", UITheme.box(UITheme.ACCENT_SOFT if app_id == "dashboard" else UITheme.wash(0.06), 8, Color(0, 0, 0, 0), 6))
 		holder.add_child(Icon.make(app["icon"], accent, 18))
 		holder.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(holder)
@@ -332,7 +333,7 @@ func notify(app_id: String, title: String, body: String) -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var head := UITheme.hbox(6)
-	head.add_child(UITheme.bold(title, 12, accent.lightened(0.35)))
+	head.add_child(UITheme.bold(title, 12, UITheme.INK))
 	head.add_child(UITheme.label("· " + String(app["name"]), 11, UITheme.MUTED))
 	v.add_child(head)
 	var text := UITheme.label(body if body.length() < 140 else body.left(137) + "...", 13, UITheme.TEXT)
@@ -350,7 +351,7 @@ func notify(app_id: String, title: String, body: String) -> void:
 	)
 	card.modulate.a = 0.0
 	var live := _toasts.get_children().filter(func(c: Node) -> bool: return not c.is_queued_for_deletion())
-	if live.size() >= 4:
+	if live.size() >= 3:
 		live[0].queue_free()
 	_toasts.add_child(card)
 	card.pivot_offset = Vector2(330, 0)
@@ -1200,38 +1201,14 @@ func confetti(amount := 120) -> void:
 
 # --- Layout -----------------------------------------------------------------
 
+## Flat desk colour with the employer's name set quietly in ink (no gradients or glow blobs).
 func _build_wallpaper() -> void:
-	var grad := Gradient.new()
-	grad.set_color(0, Color("0f1730"))
-	grad.set_color(1, Color("1c1033"))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.fill_from = Vector2(0, 0)
-	tex.fill_to = Vector2(1, 1)
-	var wp := TextureRect.new()
-	wp.texture = tex
-	wp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var wp := ColorRect.new()
+	wp.color = UITheme.DESK
 	wp.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wp)
-	for blob in [[Vector2(0.2, 0.25), Color(0.36, 0.55, 1.0, 0.22), 0.55], [Vector2(0.85, 0.75), Color(0.75, 0.4, 1.0, 0.2), 0.6], [Vector2(0.6, 0.1), Color(0.2, 0.9, 0.8, 0.08), 0.4]]:
-		var g := Gradient.new()
-		g.set_color(0, blob[1])
-		g.set_color(1, Color(blob[1], 0.0))
-		var bt := GradientTexture2D.new()
-		bt.gradient = g
-		bt.fill = GradientTexture2D.FILL_RADIAL
-		bt.fill_from = Vector2(0.5, 0.5)
-		bt.fill_to = Vector2(1.0, 0.5)
-		var br := TextureRect.new()
-		br.texture = bt
-		br.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		var s: float = blob[2] * 1280.0
-		br.size = Vector2(s, s)
-		br.position = Vector2(blob[0].x * 1280.0 - s / 2.0, blob[0].y * 720.0 - s / 2.0)
-		br.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(br)
-	var logo := UITheme.bold("NEXORA", 88, Color(1, 1, 1, 0.045))
+	var logo := UITheme.bold("NEXORA", 88, UITheme.wash(0.06))
 	_wallpaper_logo = logo
 	logo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1252,10 +1229,10 @@ func set_focus_view(closer: bool) -> void:
 
 func _build_topbar() -> void:
 	var bar := PanelContainer.new()
-	var sb := UITheme.box(Color(0.03, 0.04, 0.06, 0.82), 0)
+	var sb := UITheme.box(Color(UITheme.SURFACE, 0.94), 0)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
-	sb.border_color = Color(1, 1, 1, 0.05)
+	sb.border_color = UITheme.LINE
 	sb.border_width_bottom = 1
 	bar.add_theme_stylebox_override("panel", sb)
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -1269,7 +1246,7 @@ func _build_topbar() -> void:
 	row.add_child(UITheme.bold("WORKSTATION OS", 12, UITheme.TEXT2))
 	row.add_child(UITheme.spacer())
 	var mission := PanelContainer.new()
-	var msb := UITheme.box(Color(1, 1, 1, 0.06), 10, Color(0, 0, 0, 0), 0)
+	var msb := UITheme.box(UITheme.wash(0.06), 10, Color(0, 0, 0, 0), 0)
 	msb.content_margin_left = 12
 	msb.content_margin_right = 12
 	mission.add_theme_stylebox_override("panel", msb)
@@ -1316,9 +1293,9 @@ func _build_dock() -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(holder)
 	var dock := PanelContainer.new()
-	var sb := UITheme.box(Color(0.07, 0.08, 0.11, 0.72), 20, Color(1, 1, 1, 0.08), 10, 1, 0)
-	sb.shadow_size = 20
-	sb.shadow_color = Color(0, 0, 0, 0.35)
+	var sb := UITheme.box(Color(UITheme.RAISED, 0.92), 18, UITheme.LINE, 8, 1, 0)
+	sb.shadow_size = 16
+	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.16 if UITheme.is_light() else 0.45)
 	dock.add_theme_stylebox_override("panel", sb)
 	holder.add_child(dock)
 	var row := UITheme.hbox(8)
@@ -1327,33 +1304,33 @@ func _build_dock() -> void:
 		row.add_child(_dock_item(apps[i]))
 		if i == 1 or i == 7:
 			var sep := ColorRect.new()
-			sep.color = Color(1, 1, 1, 0.08)
+			sep.color = UITheme.LINE
 			sep.custom_minimum_size = Vector2(1, 40)
 			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(sep)
 
 
 func _dock_item(app: Dictionary) -> Control:
-	var c: Color = app["color"]
 	var col := UITheme.vbox(4)
 	var btn := Button.new()
 	btn.tooltip_text = app["name"]
 	btn.custom_minimum_size = Vector2(50, 50)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_stylebox_override("normal", UITheme.box(c.darkened(0.62), 14, Color(c, 0.35), 0))
-	btn.add_theme_stylebox_override("hover", UITheme.box(c.darkened(0.45), 14, Color(c, 0.7), 0))
-	btn.add_theme_stylebox_override("pressed", UITheme.box(c.darkened(0.7), 14, Color(c, 0.5), 0))
-	var icon_size := 34.0 if app["icon"] == "relay" else 26.0
-	var ic := Icon.make(app["icon"], c.lightened(0.35), icon_size)
+	# Single-colour glyphs, no coloured tiles: the dock reads as one object (ART_DIRECTION 5.4).
+	btn.add_theme_stylebox_override("normal", UITheme.box(Color.TRANSPARENT, 12))
+	btn.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.07), 12))
+	btn.add_theme_stylebox_override("pressed", UITheme.box(UITheme.wash(0.12), 12))
+	var icon_size := 30.0 if app["icon"] == "relay" else 24.0
+	var ic := Icon.make(app["icon"], UITheme.INK, icon_size)
 	ic.position = Vector2.ONE * (50.0 - icon_size) * 0.5
 	btn.add_child(ic)
 	var badge := PanelContainer.new()
-	var bsb := UITheme.box(UITheme.ERR, 8, Color(0, 0, 0, 0), 0)
+	var bsb := UITheme.box(UITheme.ACCENT, 8, Color(0, 0, 0, 0), 0)
 	bsb.content_margin_left = 5
 	bsb.content_margin_right = 5
 	badge.add_theme_stylebox_override("panel", bsb)
-	badge.add_child(UITheme.bold("0", 10, Color.WHITE))
+	badge.add_child(UITheme.bold("0", 10, UITheme.ON_ACCENT))
 	badge.position = Vector2(34, -4)
 	badge.visible = false
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1368,7 +1345,7 @@ func _dock_item(app: Dictionary) -> Control:
 	var dot := ColorRect.new()
 	dot.custom_minimum_size = Vector2(5, 5)
 	dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	dot.color = c.lightened(0.3)
+	dot.color = UITheme.ACCENT
 	dot.modulate.a = 0.0
 	col.add_child(dot)
 	_dots[app["id"]] = dot

@@ -35,7 +35,7 @@ func _ready() -> void:
 	split.add_child(right)
 	var tab_bar := PanelContainer.new()
 	tab_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG2, 0, Color(0, 0, 0, 0), 7))
-	_tab = UITheme.label("", 13, Color("c9cfd9"))
+	_tab = UITheme.label("", 13, UITheme.TEXT)
 	_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -73,17 +73,17 @@ func _ready() -> void:
 	_code.add_theme_font_size_override("font_size", 14)
 	_code.add_theme_stylebox_override("normal", UITheme.box(UITheme.BG1, 0, Color(0, 0, 0, 0), 8))
 	_code.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	_code.add_theme_color_override("font_color", Color("d4d8de"))
-	_code.add_theme_color_override("current_line_color", Color(1, 1, 1, 0.04))
-	_code.add_theme_color_override("line_number_color", Color("4b5263"))
+	_code.add_theme_color_override("font_color", UITheme.INK)
+	_code.add_theme_color_override("current_line_color", UITheme.wash(0.04))
+	_code.add_theme_color_override("line_number_color", UITheme.INK3)
 	_code.text_changed.connect(_on_text_changed)
 	_code.gui_input.connect(_on_code_input)
 	right.add_child(_build_find_bar())
 	right.add_child(_code)
 
 	var status := PanelContainer.new()
-	status.add_theme_stylebox_override("panel", UITheme.box(Color("1d4ed8"), 0, Color(0, 0, 0, 0), 3))
-	_status = UITheme.label("", 11, Color("e6ecff"))
+	status.add_theme_stylebox_override("panel", UITheme.box(UITheme.SUNKEN, 0, Color(0, 0, 0, 0), 3))
+	_status = UITheme.label("", 11, UITheme.INK2)
 	status.add_child(_status)
 	add_child(status)
 
@@ -264,7 +264,7 @@ func _update_labels() -> void:
 	_status.text = "  ⎇ %s   ·   %s   ·   %s   ·   %s%s" % [
 		"Studio" if studio else Workspace.branch, _current, Game.L("수정됨", "modified") if dirty else Game.L("저장됨", "saved"), Game.L("Ctrl+S 저장", "Ctrl+S to save"),
 		Game.L("   ·   ⚠ 충돌 표시(<<<<<<< >>>>>>>)가 남아 있습니다", "   ·   ⚠ conflict markers (<<<<<<< >>>>>>>) remain") if conflict else ""]
-	_status.get_parent().add_theme_stylebox_override("panel", UITheme.box(Color("b45309") if conflict else Color("1d4ed8"), 0, Color(0, 0, 0, 0), 3))
+	_status.get_parent().add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.WARN, 0.22) if conflict else UITheme.SUNKEN, 0, Color(0, 0, 0, 0), 3))
 
 
 ## Branch switches etc. change files on disk: reload the open file unless it has unsaved edits.
@@ -327,20 +327,29 @@ func _on_tree_selected() -> void:
 		open_file(path)
 
 
+## Code colours from the palette (ART_DIRECTION 5.4): coral keywords, sage strings, graphite-blue
+## types, oak numbers, muted comments. Dark mode uses lighter versions of the same hues.
+const CODE_COLORS := {
+	"light": {"keyword": "c94a2f", "type": "3e5c8a", "string": "4f7a55", "number": "9a6e45", "function": "22252c", "member": "6b4f8a", "symbol": "5b606b", "comment": "9097a3"},
+	"dark": {"keyword": "ff8a6e", "type": "8fb0e0", "string": "a6c9a3", "number": "e0b07e", "function": "ece7df", "member": "c4a8e6", "symbol": "a9aeb8", "comment": "6e7480"},
+}
+
+
 static func ts_highlighter() -> CodeHighlighter:
+	var c: Dictionary = CODE_COLORS["light" if UITheme.is_light() else "dark"]
 	var h := CodeHighlighter.new()
-	h.number_color = Color("d19a66")
-	h.symbol_color = Color("abb2bf")
-	h.function_color = Color("61afef")
-	h.member_variable_color = Color("e06c75")
+	h.number_color = Color(c["number"])
+	h.symbol_color = Color(c["symbol"])
+	h.function_color = Color(c["function"])
+	h.member_variable_color = Color(c["member"])
 	for k in ["type", "export", "function", "return", "const", "let", "if", "else", "async", "await",
 			"import", "from", "new", "throw", "null", "undefined", "true", "false", "for", "of", "in"]:
-		h.add_keyword_color(k, Color("c678dd"))
+		h.add_keyword_color(k, Color(c["keyword"]))
 	for k in ["string", "number", "boolean", "void"]:
-		h.add_keyword_color(k, Color("e5c07b"))
-	h.add_color_region("\"", "\"", Color("98c379"))
-	h.add_color_region("'", "'", Color("98c379"))
-	h.add_color_region("`", "`", Color("98c379"))
-	h.add_color_region("//", "", Color("5c6370"), true)
-	h.add_color_region("/*", "*/", Color("5c6370"))
+		h.add_keyword_color(k, Color(c["type"]))
+	h.add_color_region("\"", "\"", Color(c["string"]))
+	h.add_color_region("'", "'", Color(c["string"]))
+	h.add_color_region("`", "`", Color(c["string"]))
+	h.add_color_region("//", "", Color(c["comment"]), true)
+	h.add_color_region("/*", "*/", Color(c["comment"]))
 	return h
