@@ -657,7 +657,7 @@ func _show_day_summary() -> void:
 	if _overlay != null:
 		return
 	_overlay = ColorRect.new()
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.0)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.0)
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_overlay)
@@ -866,7 +866,7 @@ func _show_ending() -> void:
 	UITheme.clear(_overlay)
 	Sfx.play("promote")
 	confetti(220)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -913,7 +913,7 @@ func _show_chapter2_ending() -> void:
 	UITheme.clear(_overlay)
 	Sfx.play("promote")
 	confetti(160)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -958,7 +958,7 @@ func _show_chapter3_ending() -> void:
 	UITheme.clear(_overlay)
 	Sfx.play("promote")
 	confetti(160)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -994,7 +994,7 @@ func _show_chapter5_ending() -> void:
 	UITheme.clear(_overlay)
 	Sfx.play("promote")
 	confetti(120)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -1036,7 +1036,7 @@ func _show_chapter5_ending() -> void:
 
 func _show_chapter6_ending() -> void:
 	UITheme.clear(_overlay)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -1065,13 +1065,41 @@ func _show_chapter6_ending() -> void:
 		_end_day_btn.visible = true
 		open_resource("browser", "aurora"))
 	v.add_child(receipt)
+	if not Story.can_continue_chapter():
+		# No later chapter yet: the story so far closes with the (provisional) composed ending.
+		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+		epilogue.name = "EpilogueButton"
+		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		epilogue.custom_minimum_size = Vector2(240, 40)
+		epilogue.pressed.connect(show_epilogue)
+		v.add_child(epilogue)
+
+
+## The composed ending (scripts/story/epilogue.gd) on the overlay.
+func show_epilogue() -> void:
+	if _overlay == null:
+		_overlay = ColorRect.new()
+		_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+		add_child(_overlay)
+	UITheme.clear(_overlay)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.98)
+	var view: Control = preload("res://scripts/apps/epilogue_view.gd").new()
+	view.name = "EpilogueView"
+	_overlay.add_child(view)
+	Game.emit_event("epilogue_shown", {"career": view.get("ending").get("career", "")})
+	view.closed.connect(func() -> void:
+		_overlay.queue_free()
+		_overlay = null
+		_day_transitioning = false
+		_end_day_btn.visible = true)
 
 
 func _show_chapter4_ending() -> void:
 	UITheme.clear(_overlay)
 	Sfx.play("promote")
 	confetti(140)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
@@ -1119,7 +1147,7 @@ func _payday_line() -> String:
 
 func _show_content_summary() -> void:
 	UITheme.clear(_overlay)
-	(_overlay as ColorRect).color = Color(0.02, 0.03, 0.05, 0.96)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)
