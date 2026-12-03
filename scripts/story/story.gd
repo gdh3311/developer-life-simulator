@@ -56,6 +56,8 @@ const MISSIONS := [
 	preload("res://scripts/story/missions/c07_04_two_cards.gd"),
 	preload("res://scripts/story/missions/c07_05_approvals.gd"),
 	preload("res://scripts/story/missions/c07_06_back_and_fixed.gd"),
+	preload("res://scripts/story/missions/c07_07_hard_feedback.gd"),
+	preload("res://scripts/story/missions/c07_08_next_role.gd"),
 ]
 const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")

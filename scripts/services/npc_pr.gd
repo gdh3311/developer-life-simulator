@@ -97,6 +97,12 @@ func knows(author: String, lesson: String) -> bool:
 	return bool((st()["lessons"] as Dictionary).get(author, {}).get(lesson, false))
 
 
+## The author learns a lesson outside a PR (e.g. from a rewritten review comment).
+func learn(author: String, lesson: String) -> void:
+	_teach(author, lesson, true)
+	Game.save_soon()
+
+
 func _teach(author: String, lesson: String, learned: bool) -> void:
 	var lessons: Dictionary = st()["lessons"]
 	if not lessons.has(author):

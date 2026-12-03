@@ -4,7 +4,9 @@ extends Node
 ##   of Jiwoo's PR (explained), fixes the screen states by hand.
 ## recover (en): drops the hook, fixes only two lines first (Daniel sends it back), takes over
 ##   Jiwoo's PR (takeover), AI draft for the screen states fails hidden CI, then the real fix.
-## Both: chapter 6 → 7 with the time skip, the day ends in the content-paused state.
+## Day 20: two cards, approvals + hand-off while away, the fix merged without you.
+## Day 21: rewrite the feedback (recover: two vague tries first), pick the role (prevent: lead,
+##   recover: technical). The chapter ends complete with no chapter 8 yet.
 
 const DocsApp := preload("res://scripts/apps/docs_app.gd")
 var _checks := 0
@@ -54,6 +56,7 @@ func edit(path: String, content: String) -> void:
 func _answer_for(key: String) -> String:
 	match key:
 		"c07_hook": return "drop" if _profile == "recover" else "explain"
+		"c07_role": return "technical" if _profile == "recover" else "lead"
 	return ""
 
 
@@ -101,6 +104,9 @@ func _run() -> void:
 	await _m05()
 	await _m06()
 	await _end_of_day20()
+	await _m07()
+	await _m08()
+	await _end_of_chapter()
 	finish()
 
 
@@ -339,8 +345,47 @@ func _m06() -> void:
 
 func _end_of_day20() -> void:
 	await wait_until(func() -> bool: return Game.state["day_done"], "day 20 ends after the three tasks")
-	check(not Story.can_continue_chapter(), "chapter 7 has no more content yet")
-	check(Story.chapter_missions(7).size() == 6, "six of eight chapter 7 tasks exist")
+	check(not Story.can_continue_chapter(), "chapter 7 does not continue into another chapter mid-way")
+	Game.next_day()
+	Story.start_day(Game.day())
+	check(Game.day() == 21 and Game.chapter() == 7, "day 21")
+
+
+func _m07() -> void:
+	if not await wait_until(func() -> bool: return active("c07_07"), "M07 starts"):
+		return
+	var asked: Array = (Game.state["chat"] as Array).filter(func(m: Dictionary) -> bool: return m["from"] == "jiwoo").map(func(m: Dictionary) -> String: return Game.tx(m["text"]))
+	if _profile == "recover":
+		check(asked.any(func(s: String) -> bool: return s.contains("still don't really get why")), "recover: after the takeover Jiwoo still doesn't know why")
+		check(not Story.npc_prs.knows("jiwoo", "partial_units"), "recover: the takeover didn't teach the lesson")
+		var notes := _submit("rewrite", {"where": "area", "why": "wrong", "check": "ping"})
+		check(notes.size() == 3, "recover: a vague comment is sent back on all three rules")
+		check(_submit("rewrite", {"where": "line", "why": "taste", "check": "case"}).size() == 1, "recover: 'we usually use ceil' still lacks the reason")
+	check(_submit("rewrite", {"where": "line", "why": "policy", "check": "case"}).is_empty(), "location, reason and a check value are accepted")
+	await wait_until(func() -> bool: return Story.status("c07_07") == "done", "M07 done")
+	check(Story.npc_prs.knows("jiwoo", "partial_units"), "the rewritten comment teaches Jiwoo the lesson")
+	check(Story.evidence.grade("mentoring_evidence") == "explained", "mentoring_evidence reaches explained")
+	check(int(Game.state["flags"]["c07_feedback"]["attempts"]) == (3 if _profile == "recover" else 1), "the attempts are remembered")
+
+
+func _m08() -> void:
+	if not await wait_until(func() -> bool: return active("c07_08"), "M08 starts"):
+		return
+	var want := "technical" if _profile == "recover" else "lead"
+	if not await wait_until(func() -> bool: return Story.status("c07_08") == "done", "M08 done after the interview and Jiwoo's message", 60.0):
+		return
+	check(Story.evidence.grade("career_focus") == want, "career_focus is %s" % want)
+	check(Game.state["flags"].get("c07_role", "") == want, "the role choice is remembered")
+	var last: Dictionary = (Game.state["chat"] as Array).filter(func(m: Dictionary) -> bool: return m["from"] == "jiwoo").back()
+	check(Game.tx(last["text"]).contains("setup.md"), "the chapter ends with Jiwoo working from the docs alone")
+
+
+func _end_of_chapter() -> void:
+	await wait_until(func() -> bool: return Game.state["day_done"], "day 21 ends after the last two tasks")
+	check(Story.chapter_missions(7).size() == 8 and Story.chapter_missions(7).all(func(m) -> bool: return Story.status(m.id) == "done"), "all eight chapter 7 tasks are done")
+	check(Story.Chapters.DATA[7]["complete"] and not Story.can_continue_chapter(), "chapter 7 is complete and there is no chapter 8 yet")
+	var ending: Dictionary = preload("res://scripts/story/epilogue.gd").new().compose()
+	check(String(ending.get("focus", "")) == ("technical" if _profile == "recover" else "lead"), "the provisional ending reads the chosen role")
 
 
 func finish() -> void:

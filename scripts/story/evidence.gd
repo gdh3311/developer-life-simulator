@@ -115,6 +115,11 @@ const SOURCES := {
 	"c06_04": {"ko": "이 일은 우리 팀 건가요", "en": "Is this our team's ticket?"},
 	"c06_05": {"ko": "되돌릴 수 있는 이관", "en": "A reversible transfer"},
 	"c06_06": {"ko": "예전 동료에게 보내는 요청", "en": "A request across the table"},
+	"c07_01": {"ko": "지우의 계정", "en": "Jiwoo's account"},
+	"c07_05": {"ko": "없는 사람의 승인", "en": "Approval while someone's out"},
+	"c07_06": {"ko": "돌아왔더니 해결됐다", "en": "Back, and it's fixed"},
+	"c07_07": {"ko": "어려운 피드백", "en": "Hard feedback"},
+	"c07_08": {"ko": "다음 역할의 이름", "en": "The name of the next role"},
 	"jw_shipping": {"ko": "지우의 배송비 PR", "en": "Jiwoo's shipping fee PR"},
 	"jw_boxes": {"ko": "지우의 상자 수 PR", "en": "Jiwoo's box count PR"},
 }
