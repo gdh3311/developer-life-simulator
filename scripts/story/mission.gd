@@ -161,6 +161,50 @@ func load_tests(folder: String) -> Dictionary:
 	return result
 
 
+## Runs the player's own tests in a scratch copy of the working tree with some source files swapped
+## (e.g. back to the AI's or the buggy version). `drop` names test files that aren't the player's.
+## Returns {"ran": false} when no test of the player's is left to run, else Workspace.run_tests output.
+func probe_tests(swap: Dictionary, drop: Array) -> Dictionary:
+	var dst := ProjectSettings.globalize_path("user://probe").path_join(id)
+	_rm_tree(dst)
+	for sub in ["src", "tests"]:
+		_copy_tree(Workspace.resolve(sub), dst.path_join(sub))
+	for rel in swap:
+		var f := FileAccess.open(dst.path_join(rel), FileAccess.WRITE)
+		if f != null:
+			f.store_string(String(swap[rel]))
+			f.close()
+	var mine := 0
+	for f in DirAccess.get_files_at(dst.path_join("tests")):
+		if f.begins_with("ci_") or f in drop:
+			DirAccess.remove_absolute(dst.path_join("tests").path_join(f))
+		elif f.ends_with(".test.ts"):
+			mine += 1
+	if mine == 0:
+		return {"ran": false}
+	var r := await Workspace.run_tests(dst, false)
+	r["ran"] = true
+	return r
+
+
+static func _copy_tree(src: String, dst: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dst)
+	for f in DirAccess.get_files_at(src):
+		DirAccess.copy_absolute(src.path_join(f), dst.path_join(f))
+	for d in DirAccess.get_directories_at(src):
+		_copy_tree(src.path_join(d), dst.path_join(d))
+
+
+static func _rm_tree(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+	for d in DirAccess.get_directories_at(path):
+		_rm_tree(path.path_join(d))
+	DirAccess.remove_absolute(path)
+
+
 func diff_touches_tests(pr_dict: Dictionary) -> bool:
 	var diff := await Workspace.pr_diff(pr_dict["branch"])
 	return "+++ b/tests/" in diff

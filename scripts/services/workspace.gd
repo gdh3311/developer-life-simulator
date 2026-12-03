@@ -227,7 +227,9 @@ const PEOPLE := {
 	"alex": ["Alex Kim", "alex@nexora.dev"],
 	"raon": ["Raon Lim", "raon@brightloop.test"],
 	"jiwoo": ["Jiwoo Park", "jiwoo@nexora.dev"],
-	"bot": ["CodeHub", "codehub@nexora.dev"],
+	"nakyung": ["Nakyung Oh", "nakyung@nexora.dev"],
+	"ai": ["AICode", "aicode@nexora.dev"],
+	"bot":["CodeHub", "codehub@nexora.dev"],
 }
 
 

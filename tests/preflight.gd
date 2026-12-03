@@ -23,6 +23,7 @@ const DelegationQA := preload("res://tests/delegation_test.gd")
 const ArtQA := preload("res://tests/art_test.gd")
 const EpilogueQA := preload("res://tests/epilogue_test.gd")
 const Chapter7QA := preload("res://tests/chapter7_test.gd")
+const Chapter8QA := preload("res://tests/chapter8_test.gd")
 const MainScene := preload("res://scenes/main.tscn")
 
 

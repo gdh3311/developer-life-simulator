@@ -1,0 +1,9 @@
+Legacy order export format (old order system → new order store)
+
+[Amount] Comes with commas and '원', e.g. '12,900원'. Refunds start with '-'. Store integer won.
+[Phone] Domestic numbers with hyphens, e.g. '010-1234-5678', '02-345-6789'. Store +82 international format.
+[Order time] 'YYYY-MM-DD HH:mm'. No zone marker, but every time is Korean time (UTC+9).
+             The new store keeps UTC ISO strings. e.g. '2024-03-01 00:30' → '2024-02-29T15:30:00.000Z'
+
+[Verification] Each converter keeps a test written from this document's examples. Tests written by
+               the same person (or the same tool) as the code aren't enough: sharing an assumption turns both green.

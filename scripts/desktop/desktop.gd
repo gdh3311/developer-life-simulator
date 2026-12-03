@@ -848,6 +848,9 @@ func _advance_workday() -> void:
 
 
 func _show_ending() -> void:
+	if Game.chapter() == 7:
+		_show_chapter7_ending()
+		return
 	if Game.chapter() == 6:
 		_show_chapter6_ending()
 		return
@@ -1068,6 +1071,51 @@ func _show_chapter6_ending() -> void:
 	_add_continue_button(v, Game.L("챕터 7 시작하기  →", "Start Chapter 7  →"))
 	if not Story.can_continue_chapter():
 		# No later chapter yet: the story so far closes with the (provisional) composed ending.
+		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+		epilogue.name = "EpilogueButton"
+		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		epilogue.custom_minimum_size = Vector2(240, 40)
+		epilogue.pressed.connect(show_epilogue)
+		v.add_child(epilogue)
+
+
+func _show_chapter7_ending() -> void:
+	UITheme.clear(_overlay)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var v := UITheme.vbox(12)
+	center.add_child(v)
+	var lead: bool = Story.evidence.grade("career_focus") == "lead"
+	var mentoring: String = Story.evidence.grade("mentoring_evidence")
+	var dropped := String(Game.state["flags"].get("c07_dropped", ""))
+	var dropped_name: String = {"feature": Game.L("주문 메모 기능", "order memo feature"), "refactor": Game.L("결제 모듈 정리", "payment module cleanup"),
+		"ops": Game.L("야간 알림 줄이기", "fewer night alerts")}.get(dropped, "")
+	var lines: Array = [
+		UITheme.label("CHAPTER 7  —  " + Game.L("누군가의 첫 PR", "SOMEONE'S FIRST PR"), 13, UITheme.ACCENT),
+		UITheme.bold(Game.L("지우는 오늘 문서만 보고 혼자 배포했다", "Today Jiwoo deployed alone, from the docs"), 24),
+		UITheme.label(Game.L("다음 분기 · 환불 개선 프로젝트 리드", "Next quarter · Refund project lead") if lead
+			else Game.L("다음 분기 · 정산 엔진 기술 담당", "Next quarter · Settlement engine owner"), 14, UITheme.TEXT2),
+		UITheme.label(Game.L("멘토링 기록: ", "Mentoring: ") + Game.tx(preload("res://scripts/story/evidence.gd").KEYS["mentoring_evidence"]["labels"].get(mentoring, {"ko": "-", "en": "-"})), 14, UITheme.OK),
+	]
+	if dropped_name != "":
+		lines.append(UITheme.label(Game.L("미룬 카드: %s · 다시 볼 날짜가 적혀 있다", "Card left for later: %s · a revisit date is on it") % dropped_name, 13, UITheme.TEXT2))
+	lines.append(UITheme.label(_payday_line(), 13, UITheme.MUTED))
+	for line in lines:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(line)
+	var back := UITheme.button(Game.L("파일과 기록 돌아보기", "Review files and records"), "primary" if not Story.can_continue_chapter() else "default")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(240, 40)
+	back.pressed.connect(func() -> void:
+		_overlay.queue_free()
+		_overlay = null
+		_day_transitioning = false
+		_end_day_btn.visible = true)
+	v.add_child(back)
+	_add_continue_button(v, Game.L("챕터 8 시작하기  →", "Start Chapter 8  →"))
+	if not Story.can_continue_chapter():
 		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
 		epilogue.name = "EpilogueButton"
 		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

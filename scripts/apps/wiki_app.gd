@@ -25,6 +25,8 @@ const PAGES := [
 	["refund_policy", {"ko": "환불 계산", "en": "Refund calculation"}],
 	["atlas", {"ko": "ATLAS 이중 기록", "en": "ATLAS dual write"}],
 	["campaign", {"ko": "캠페인 준비", "en": "Campaign prep"}],
+	["legacy_export", {"ko": "레거시 내보내기 형식", "en": "Legacy export format"}],
+	["tenancy", {"ko": "판매자 데이터 분리", "en": "Seller data separation"}],
 ]
 
 var _page := "overview"
@@ -133,6 +135,10 @@ func _content(id: String) -> String:
 			return _h(Game.L("ATLAS 이중 기록", "ATLAS dual write")) + Workspace.content("c04/atlas_policy.txt")
 		"campaign":
 			return _h(Game.L("캠페인 준비", "Campaign prep")) + Workspace.content("c05/campaign_runbook.txt")
+		"legacy_export":
+			return _h(Game.L("레거시 내보내기 형식", "Legacy export format")) + Workspace.content("c08/legacy_export_policy.txt")
+		"tenancy":
+			return _h(Game.L("판매자 데이터 분리", "Seller data separation")) + Workspace.content("c08/tenancy_policy.txt")
 		"legacy17":
 			var extra := ""
 			if Game.state["flags"].get("l17_pattern", false):

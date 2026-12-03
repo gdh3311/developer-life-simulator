@@ -6,7 +6,7 @@ extends Node
 ##   Jiwoo's PR (takeover), AI draft for the screen states fails hidden CI, then the real fix.
 ## Day 20: two cards, approvals + hand-off while away, the fix merged without you.
 ## Day 21: rewrite the feedback (recover: two vague tries first), pick the role (prevent: lead,
-##   recover: technical). The chapter ends complete with no chapter 8 yet.
+##   recover: technical). The chapter ends complete and continues into chapter 8.
 
 const DocsApp := preload("res://scripts/apps/docs_app.gd")
 var _checks := 0
@@ -383,7 +383,7 @@ func _m08() -> void:
 func _end_of_chapter() -> void:
 	await wait_until(func() -> bool: return Game.state["day_done"], "day 21 ends after the last two tasks")
 	check(Story.chapter_missions(7).size() == 8 and Story.chapter_missions(7).all(func(m) -> bool: return Story.status(m.id) == "done"), "all eight chapter 7 tasks are done")
-	check(Story.Chapters.DATA[7]["complete"] and not Story.can_continue_chapter(), "chapter 7 is complete and there is no chapter 8 yet")
+	check(Story.Chapters.DATA[7]["complete"] and Story.can_continue_chapter(), "chapter 7 is complete and continues into chapter 8")
 	var ending: Dictionary = preload("res://scripts/story/epilogue.gd").new().compose()
 	check(String(ending.get("focus", "")) == ("technical" if _profile == "recover" else "lead"), "the provisional ending reads the chosen role")
 

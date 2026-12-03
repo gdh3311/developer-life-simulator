@@ -58,6 +58,9 @@ const MISSIONS := [
 	preload("res://scripts/story/missions/c07_06_back_and_fixed.gd"),
 	preload("res://scripts/story/missions/c07_07_hard_feedback.gd"),
 	preload("res://scripts/story/missions/c07_08_next_role.gd"),
+	preload("res://scripts/story/missions/c08_01_pilot.gd"),
+	preload("res://scripts/story/missions/c08_02_same_answer.gd"),
+	preload("res://scripts/story/missions/c08_03_other_seller.gd"),
 ]
 const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")

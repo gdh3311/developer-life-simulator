@@ -39,6 +39,7 @@ const NPCS := {
 	"recruiter": {"name": "Jamie Seo", "role": {"ko": "테크 리크루터 · Brightloop", "en": "Tech Recruiter · Brightloop"}, "color": "38bdf8"},
 	"raon": {"name": "Raon Lim", "role": {"ko": "인수팀 엔지니어 · Brightloop", "en": "Receiving Team Engineer · Brightloop"}, "color": "a78bfa"},
 	"jiwoo": {"name": {"ko": "박지우", "en": "Jiwoo Park"}, "role": {"ko": "신입 백엔드 개발자", "en": "New Backend Developer"}, "color": "fb923c"},
+	"nakyung": {"name": {"ko": "오나경", "en": "Nakyung Oh"}, "role": {"ko": "보안 엔지니어 · 침해 대응", "en": "Security Engineer · Incident Response"}, "color": "f87171"},
 }
 const REL_KEYS := {"tech": {"ko": "기술 신뢰", "en": "Tech trust"}, "work": {"ko": "업무 신뢰", "en": "Work trust"},
 	"close": {"ko": "친밀도", "en": "Closeness"}, "agree": {"ko": "의견 일치", "en": "Alignment"}}
