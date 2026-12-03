@@ -96,7 +96,11 @@ func _run() -> void:
 	await _m01()
 	await _m02()
 	await _m03()
-	await _end_of_day()
+	await _end_of_day19()
+	await _m04()
+	await _m05()
+	await _m06()
+	await _end_of_day20()
 	finish()
 
 
@@ -242,10 +246,101 @@ func _ship(branch: String, title: String) -> Dictionary:
 	return opened.get("pr", {})
 
 
-func _end_of_day() -> void:
+func _end_of_day19() -> void:
 	await wait_until(func() -> bool: return Game.state["day_done"], "day 19 ends after the three tasks")
+	Game.next_day()
+	Story.start_day(Game.day())
+	check(Game.day() == 20 and Game.chapter() == 7, "day 20")
+
+
+## Submits a Docs form by id with picks; returns the notes (empty = accepted).
+func _submit(form_id: String, picks: Dictionary) -> Array:
+	for spec in DocsApp.forms():
+		if spec["id"] == form_id:
+			return DocsApp.submit(spec, picks)
+	check(false, "form %s is open" % form_id)
+	return ["missing"]
+
+
+func _m04() -> void:
+	if not await wait_until(func() -> bool: return active("c07_04"), "M04 starts"):
+		return
+	if _profile == "recover":
+		check(not _submit("cards", {"cards": ["feature", "refactor"], "reason": "none"}).is_empty(), "recover: a card dropped without a reason is sent back")
+	check(_submit("cards", {"cards": ["feature", "ops"], "reason": "when"}).is_empty(), "two cards with a revisit date are accepted")
+	await wait_until(func() -> bool: return Story.status("c07_04") == "done", "M04 done")
+	check(Game.state["flags"].get("c07_dropped", "") == "refactor", "the skipped card is remembered (refactor)")
+
+
+func _m05() -> void:
+	if not await wait_until(func() -> bool: return active("c07_05"), "M05 starts"):
+		return
+	# Trust by day 20 of a real save; the warnings on the hand-off form follow these numbers.
+	Game.state["rel"]["mina"]["tech"] = 55
+	Game.state["rel"]["jiwoo"]["work"] = 40
+	Game.state["rel"]["jiwoo"]["tech"] = 30
+	Game.state["rel"]["sophie"]["work"] = 30
+	if _profile == "recover":
+		check(not _submit("approvers", {"rule": "anyone", "backup": "mina"}).is_empty(), "recover: 'anyone may merge' is sent back")
+		check(not _submit("approvers", {"rule": "one", "backup": "daniel"}).is_empty(), "recover: Daniel as backup is sent back (he's out too)")
+		check(_submit("approvers", {"rule": "one", "backup": "jiwoo"}).is_empty(), "recover: one approval, Jiwoo as backup")
+	else:
+		check(_submit("approvers", {"rule": "two", "backup": "mina"}).is_empty(), "two approvals, Mina as backup")
+	if not await wait_until(func() -> bool: return Workspace.read_file("approvers.json") != "" or Story.delegation.status("c07_away") == "open", "approvers.json and the hand-off request"):
+		return
+	await command("git switch main")
+	await command("git pull")
+	check(Workspace.read_file("approvers.json").contains("required_approvals"), "approvers.json is in the repository")
+	if not await wait_until(func() -> bool: return Story.delegation.status("c07_away") == "open", "the hand-off form opens"):
+		return
+	var form: Dictionary = Story.delegation.form_spec("c07_away")
+	var warned := false
+	for slot in form["slots"]:
+		if slot["id"] == "refund_review":
+			for o in slot["options"]:
+				if o["id"] == "jiwoo":
+					warned = not (o["warn"] as Array).is_empty()
+	check(warned, "the form warns that Jiwoo can't take the PR review yet")
+	if _profile == "recover":
+		check(_submit("c07_away", {"refund_review": "jiwoo", "staging": "jiwoo", "seller_reply": "sophie"}).is_empty(), "recover: hands the review to Jiwoo anyway")
+		if not await wait_until(func() -> bool: return Story.delegation.status("c07_away") == "open" and Story.delegation.open_pieces("c07_away").size() == 1, "recover: only the review comes back stuck"):
+			return
+		check(_submit("c07_away", {"refund_review": "me"}).is_empty(), "recover: takes the review back")
+	else:
+		check(_submit("c07_away", {"refund_review": "mina", "staging": "jiwoo", "seller_reply": "sophie"}).is_empty(), "hands the three checks to people without warnings")
+	if not await wait_until(func() -> bool: return Story.status("c07_05") == "done", "M05 done after the afternoon", 90.0):
+		return
+	check(Game.minutes() >= 16 * 60, "the afternoon off passed")
+	if _profile == "recover":
+		check(not Story.evidence.at_least("handoff_quality", "rehearsed"), "recover: a stuck handover isn't rehearsed")
+	else:
+		check(Story.evidence.grade("handoff_quality") == "rehearsed", "a clean handover raises handoff_quality to rehearsed")
+
+
+func _m06() -> void:
+	if not await wait_until(func() -> bool: return active("c07_06") and Story.active.data().get("_prepared", false), "M06: the refund fix was merged while away", 90.0):
+		return
+	var pr := CodeHub.get_pr(int(Story.active.data()["pr"]))
+	check(pr.get("state", "") == "merged" and pr["review"]["by"] == "mina", "Jiwoo's fix was approved by Mina and merged")
+	await command("git pull")
+	check(Workspace.read_file("src/orders/refund.ts").contains("Math.floor(paid * rate)") and Workspace.read_file("src/orders/refund.ts").contains("Math.round(linePaid"), "the fix is on main and refundLine still rounds")
+	if _profile == "recover":
+		check(not _submit("followup", {"missing": "line", "action": "revert"}).is_empty(), "recover: reverting it all gets Mina's objection")
+		check(_submit("followup", {"missing": "line", "action": "myself"}).is_empty(), "recover: fixes the follow-up alone")
+	else:
+		check(not _submit("followup", {"missing": "nothing", "action": "followup"}).is_empty(), "'nothing missing' is sent back")
+		check(_submit("followup", {"missing": "line", "action": "followup"}).is_empty(), "hands the follow-up to Jiwoo")
+	await wait_until(func() -> bool: return Story.status("c07_06") == "done", "M06 done")
+	if _profile == "recover":
+		check(Story.evidence.grade("shared_ownership") in ["concentrated", "assigned", "verified"] and Game.state["flags"]["c07_followup"]["action"] == "myself", "recover: kept the follow-up")
+	else:
+		check(Story.evidence.at_least("shared_ownership", "assigned"), "giving Jiwoo the follow-up shares ownership")
+
+
+func _end_of_day20() -> void:
+	await wait_until(func() -> bool: return Game.state["day_done"], "day 20 ends after the three tasks")
 	check(not Story.can_continue_chapter(), "chapter 7 has no more content yet")
-	check(Story.chapter_missions(7).size() == 3, "three of eight chapter 7 tasks exist")
+	check(Story.chapter_missions(7).size() == 6, "six of eight chapter 7 tasks exist")
 
 
 func finish() -> void:

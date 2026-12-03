@@ -227,17 +227,22 @@ func submit_form(req_id: String, picks: Dictionary) -> Array:
 	if not notes.is_empty():
 		return notes
 	r["round"] = int(r["round"]) + 1
+	# Judge every piece before recording any: a piece recorded first would otherwise count twice
+	# toward the same person's load (once as an assigned job, once as planned on this form).
 	var planned := {}
+	var whys := {}
+	for p in pending:
+		var who := String(picks[p["id"]])
+		whys[p["id"]] = reasons(req_id, p, who, int(planned.get(who, 0)))
+		if who != SELF:
+			planned[who] = int(planned.get(who, 0)) + int(p.get("hours", 1))
 	var assigned := {}
 	for p in pending:
 		var who := String(picks[p["id"]])
-		var why: Array = reasons(req_id, p, who, int(planned.get(who, 0)))
 		var j := {"who": who, "status": "self" if who == SELF else "assigned", "round": r["round"],
-			"due": now() + int(p.get("minutes", 60)), "reasons": why}
+			"due": now() + int(p.get("minutes", 60)), "reasons": whys[p["id"]]}
 		r["jobs"][p["id"]] = j
 		assigned[p["id"]] = who
-		if who != SELF:
-			planned[who] = int(planned.get(who, 0)) + int(p.get("hours", 1))
 	r["status"] = "waiting"
 	Game.emit_event("delegation_assigned", {"request": req_id, "round": r["round"], "pieces": assigned})
 	Game.emit_event("form_submitted", {"form": req_id, "owner": "delegation"})

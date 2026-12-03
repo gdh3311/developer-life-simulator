@@ -163,7 +163,7 @@ func _play() -> void:
 		return
 	check(Game.state["flags"]["c06_pilot_window"] == pilot, "both pilot decisions persist")
 	check(Story.chapter_missions(6).all(func(m) -> bool: return Story.status(m.id) == "done"), "all six tasks complete")
-	check(not Story.can_continue_chapter(), "chapter ends at its recorded handoff")
+	check(Story.can_continue_chapter(), "chapter 6 ends at its recorded handoff and continues into chapter 7")
 	_desktop._show_day_summary()
 	_desktop._on_next_day()
 	await capture("chapter6_ending_" + Game.lang)

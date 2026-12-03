@@ -173,6 +173,46 @@ test('{t["never"]}', () => {{
 """
 
 
+# --- M06 the refund fix merged while I was away --------------------------------------------------
+# Jiwoo and Mina fixed the whole-order refund (it rounded half a won up and refunded 1 won too much)
+# but the per-line partial refund just below still rounds. That's the missing follow-up.
+
+REFUND_HEAD = ("""// 환불 금액. 정책(위키 '환불'): 원 단위 미만은 버린다. 고객에게 결제한 것보다 많이 돌려주지 않는다.""",
+               """// Refund amounts. Policy (Wiki 'Refunds'): drop fractions of a won. Never refund more than was paid.""")
+
+REFUND_BEFORE = """{head}
+export function refundTotal(paid: number, rate: number): number {{
+  return Math.round(paid * rate);
+}}
+
+// Partial refund for one order line (quantity returned of quantity bought).
+export function refundLine(linePaid: number, returned: number, bought: number): number {{
+  return Math.round(linePaid * (returned / bought));
+}}
+"""
+
+REFUND_AFTER = """{head}
+export function refundTotal(paid: number, rate: number): number {{
+  return Math.floor(paid * rate);
+}}
+
+// Partial refund for one order line (quantity returned of quantity bought).
+export function refundLine(linePaid: number, returned: number, bought: number): number {{
+  return Math.round(linePaid * (returned / bought));
+}}
+"""
+
+REFUND_TEST = """import {{ test }} from 'node:test';
+import assert from 'node:assert/strict';
+import {{ refundTotal }} from '../src/orders/refund.ts';
+
+test('{name}', () => {{
+  assert.equal(refundTotal(9999, 0.5), 4999);
+}});
+"""
+REFUND_TEST_NAME = ("할인 주문 전액 환불은 결제 금액을 넘지 않는다", "A discounted full refund never exceeds what was paid")
+
+
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
@@ -190,6 +230,9 @@ def files(lang):
         base / "screen_state_ai.ts": STATUS_AI.format(head=head, ai=pick(STATUS_AI_NOTE, lang)),
         base / "screen_state.test.ts": tests_public(lang),
         ci / "ci_screen_state.test.ts": tests_ci(lang),
+        base / "refund_before.ts": REFUND_BEFORE.format(head=pick(REFUND_HEAD, lang)),
+        base / "refund_after.ts": REFUND_AFTER.format(head=pick(REFUND_HEAD, lang)),
+        base / "refund.test.ts": REFUND_TEST.format(name=pick(REFUND_TEST_NAME, lang)),
     }
 
 
