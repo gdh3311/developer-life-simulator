@@ -55,7 +55,7 @@ func _run() -> void:
 	Game.set_time(15 * 60)
 	DeskItems.reload()
 	check(DeskItems.slots().size() == 5 and DeskItems.catalog()["items"].size() >= 31, "the catalog lists five slots, the built-in items, mats and toys")
-	check(DeskItems.decor_items().size() == 17, "seventeen collectible props")
+	check(DeskItems.decor_items().size() == 18, "eighteen collectible props")
 	var all_load: bool = DeskItems.catalog()["items"].all(func(it: Dictionary) -> bool: return DeskItems.texture(it) != null)
 	check(all_load, "every built-in item loads as a texture")
 	for slot in DeskItems.slots():
@@ -265,7 +265,8 @@ func _decorate() -> void:
 
 
 ## Chapter 7: Jiwoo's sticky notes come with the rewritten feedback; the career talk picks the 1:1
-## notebook (lead) or the paper stack (technical), never both.
+## notebook (lead) or the paper stack (technical), never both. Chapter 8: sorting the exposure (M04) gives
+## Nakyung's stamp.
 func _chapter7_props() -> void:
 	var notes := DeskItems.item("decor_sticky_notes")
 	var one := DeskItems.item("decor_one_on_one")
@@ -281,4 +282,8 @@ func _chapter7_props() -> void:
 	check(DeskItems.unlocked(papers) and not DeskItems.unlocked(one), "the technical path unlocks the paper stack only")
 	Game.state["story"].erase("c07_07")
 	Game.state["flags"].erase("c07_role")
-	DeskItems.newly_unlocked()
+	var stamp := DeskItems.item("decor_stamp")
+	check(not stamp.is_empty() and not DeskItems.unlocked(stamp), "Nakyung's stamp starts locked")
+	Game.state["story"]["c08_04"] = {"status": "done"}
+	check(DeskItems.unlocked(stamp), "sorting what was exposed unlocks Nakyung's sure/maybe/unknown stamp")
+	Game.state["story"].erase("c08_04")

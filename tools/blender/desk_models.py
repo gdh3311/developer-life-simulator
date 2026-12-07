@@ -847,6 +847,28 @@ def decor_paper_stack():
     decor_finish(s, "decor_paper_stack", parts, yaw=-10, elevation=30)
 
 
+def decor_stamp():
+    """Nakyung's rubber stamp and a stamped card: sure / maybe / unknown (chapter 8, M04)."""
+    s = reset()
+    wood = mat("beech handle", "#c89a62", 0.6)
+    base = mat("stamp base", "#2d3a4a", 0.45, 0.2)
+    rubber = mat("red rubber", "#b8372f", 0.8)
+    card = mat("index card", "#f2eee4", 0.9)
+    ink = mat("stamp ink", "#c0392b", 0.7)
+    grey = mat("pencil", "#6b7280", 0.7)
+    parts = [cube("card", (0.090, 0.060, 0.0012), (0.010, -0.032, 0.0006), card, bev=0.0004)]
+    for i, word in enumerate(["SURE", "MAYBE", "UNKNOWN"]):
+        y = -0.014 - i * 0.017
+        frame = cube("box%d" % i, (0.008, 0.008, 0.0004), (-0.024, y, 0.0014), ink if i == 1 else grey)
+        parts.append(frame)
+        parts.append(lettering(word, 0.0075, (0.012, y, 0.0014), ink if i == 1 else grey))
+    parts.append(cube("stamp pad", (0.032, 0.022, 0.006), (0.034, 0.030, 0.003), rubber, bev=0.001))
+    parts.append(cube("stamp body", (0.034, 0.024, 0.010), (0.034, 0.030, 0.011), base, bev=0.0015))
+    parts.append(cylinder("neck", 0.006, 0.020, (0.034, 0.030, 0.026), wood, verts=32))
+    parts.append(sphere("knob", 0.013, (0.034, 0.030, 0.044), wood, scale=(1, 1, 0.85)))
+    decor_finish(s, "decor_stamp", parts, yaw=-16, elevation=26)
+
+
 def scene_work_lamp():
     s = reset()
     enamel = mat("sage enamel", "#4d5a55", 0.39, 0.31)
@@ -946,6 +968,7 @@ BUILDERS = {
     "decor_sticky_notes": decor_sticky_notes,
     "decor_one_on_one": decor_one_on_one,
     "decor_paper_stack": decor_paper_stack,
+    "decor_stamp": decor_stamp,
     "scene_work_lamp": scene_work_lamp,
     "mat_navy": lambda: desk_mat("mat_navy", "navy"),
     "mat_pixel": lambda: desk_mat("mat_pixel", "pixel"),

@@ -49,6 +49,7 @@ Open **Dashboard → My desk → Arrange desk**, or choose **Arrange my desk** i
 | Jiwoo's sticky notes | rewriting the feedback in Chapter 7 |
 | 1:1 notebook | choosing the lead path in Chapter 7 |
 | Stack of papers | choosing the technical path in Chapter 7 |
+| Nakyung's sure/maybe/unknown stamp | sorting what was exposed in Chapter 8 |
 
 Mats: navy felt (free), cork (Junior), pixel pattern (first merge), RGB (with the RGB keyboard).
 

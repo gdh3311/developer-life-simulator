@@ -46,6 +46,7 @@ RENDER_ONLY = [
     ("decor_sticky_notes", "decor", {"ko": "지우의 스티커 노트", "en": "Jiwoo's sticky notes"}, {"story": "c07_07"}),
     ("decor_one_on_one", "decor", {"ko": "1:1 노트", "en": "1:1 notebook"}, {"flag": ["c07_role", "lead"]}),
     ("decor_paper_stack", "decor", {"ko": "논문 더미", "en": "Stack of papers"}, {"flag": ["c07_role", "technical"]}),
+    ("decor_stamp", "decor", {"ko": "나경의 확실/아마/모름 도장", "en": "Nakyung's sure/maybe/unknown stamp"}, {"story": "c08_04"}),
 ]
 
 

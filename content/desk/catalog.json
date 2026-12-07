@@ -647,6 +647,22 @@
           "technical"
         ]
       }
+    },
+    {
+      "id": "decor_stamp",
+      "slot": "decor",
+      "name": {
+        "ko": "나경의 확실/아마/모름 도장",
+        "en": "Nakyung's sure/maybe/unknown stamp"
+      },
+      "file": "res://content/desk/decor_stamp.png",
+      "size": [
+        96,
+        85
+      ],
+      "unlock": {
+        "story": "c08_04"
+      }
     }
   ]
 }
