@@ -1,13 +1,15 @@
 extends Node
-## Chapter 8, day 22, on the real Git workspace with Node tests and hidden CI.
+## Chapter 8, days 22–23, on the real Git workspace with Node tests and hidden CI.
 ## prevent (ko, lead): flags the order-time line in the pilot review, writes the contract test first,
 ##   fixes the notice cache key with a JSON pair at once.
 ## recover (en, technical): LGTMs all three pilot PRs, first writes a "contract" test that agrees with
 ##   the AI (not accepted), then the real one; ships a naive 'seller:slug' key that hidden CI rejects.
-## Both: chapter 7's ending screen leads into chapter 8; the day ends in the content-paused state.
+## Both: continue from day 22, scope the incident, restore a single shop, and review the notice.
 
 const Desktop := preload("res://scripts/desktop/desktop.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const Notice := preload("res://scripts/story/notice_incident.gd")
+const Docs := preload("res://scripts/apps/docs_app.gd")
 
 const CONTRACT := """import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,6 +53,7 @@ var _profile := "prevent"
 var _terminal: Control
 var _ide: Control
 var _desktop: Control
+var _paused_days: Array[int] = []
 
 
 func _ready() -> void:
@@ -101,6 +104,7 @@ func _run() -> void:
 	get_tree().root.size = Vector2i(1280, 720)
 	get_tree().root.content_scale_size = Vector2i(1280, 720)
 	Game.reset_state()
+	Story.content_paused.connect(func() -> void: _paused_days.append(Game.day()))
 	Story.evidence = Story.Evidence.new()
 	Story.npc_prs = Story.NpcPrs.new()
 	check((await Workspace.prepare()).get("ok", false), "mounted isolated real Git workspace")
@@ -116,7 +120,8 @@ func _run() -> void:
 		await _m01()
 		await _m02()
 		await _m03()
-		await _end_of_day22()
+		if await _continue_from_day22() and await _m04() and await _m05():
+			await _m06()
 	finish()
 
 
@@ -267,10 +272,149 @@ func _ship(branch: String, title: String) -> Dictionary:
 	return opened.get("pr", {})
 
 
-func _end_of_day22() -> void:
-	await wait_until(func() -> bool: return Game.state["day_done"], "day 22 ends after the three tasks")
-	check(Story.chapter_missions(8).size() == 3, "three of eight chapter 8 tasks exist")
-	check(not Story.can_continue_chapter(), "chapter 8 has no more content yet")
+func _continue_from_day22() -> bool:
+	if not await wait_until(func() -> bool: return Game.state["day_done"], "day 22 ends after the three tasks"):
+		return false
+	check(_paused_days.is_empty(), "day 22 ends without a content pause")
+	Game._save()
+	check(Game.load_game(), "a saved day 22 ending can be loaded")
+	await Story.resume()
+	_desktop._show_day_summary()
+	check(not _desktop._content_done and not _desktop._chapter_done, "day 22 resumes with a normal next workday")
+	_desktop._on_next_day()
+	return await wait_until(func() -> bool: return active("c08_04"), "M04 begins on day 23 from the normal desk transition")
+
+
+func _archive() -> Control:
+	_desktop.open_resource("monitor", "notice")
+	return _desktop._find_method(_desktop._open["monitor"], "_replay")
+
+
+func _click(node: Node, label: String) -> bool:
+	for button in node.find_children("*", "Button", true, false):
+		if label in button.text and button.is_visible_in_tree():
+			button.pressed.emit()
+			return true
+	return false
+
+
+func _m04() -> bool:
+	var picks := {"view": "confirmed", "retry": "confirmed", "lookup": "possible", "gap": "unknown", "count": "one"}
+	check(not Story.active.submit_form("scope", picks).is_empty(), "M04: Docs requires reviewing the evidence first")
+	var archive := _archive()
+	if archive == null:
+		check(false, "M04 opens the Monitor archive")
+		return false
+	if _profile == "prevent":
+		check(_click(archive, "Mina에게"), "M04: a lead can assign corroboration to Mina")
+		check(Notice.state().get("reviewer") == "mina" and Notice.state().get("seen") == 2, "Mina reports the two matching records")
+	else:
+		check(_click(archive, "Show next record"), "M04: a technical player can read the source records")
+	var seen := int(Notice.state().get("seen", 0))
+	Game._save()
+	_desktop.close_all()
+	check(Game.load_game(), "M04: reload the saved investigation")
+	await Story.resume()
+	check(int(Notice.state()["seen"]) == seen, "M04: the archived cursor survives reopening the workspace")
+	archive = _archive()
+	for index in range(seen, Notice.RECORDS.size()):
+		check(_click(archive, Game.L("다음 기록 보기", "Show next record")), "M04: opens record %d" % (index + 1))
+	if "--screenshots" in OS.get_cmdline_user_args():
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var path := OS.get_environment("CODIEN_QA_OUTPUT").path_join("notice_archive.png")
+		check(get_viewport().get_texture().get_image().save_png(path) == OK, "captured the archive inside the actual Monitor window")
+	if _profile == "recover":
+		var overclaim := picks.duplicate()
+		overclaim["lookup"] = "confirmed"
+		overclaim["count"] = "two"
+		check(Story.active.submit_form("scope", overclaim).size() == 2, "M04: claim of two verified exposures and a total is returned")
+		check(not Notice.state().has("scope"), "M04: rejected numbers are not saved as findings")
+	check(Story.active.submit_form("scope", picks).is_empty(), "M04: bounded findings accepted")
+	check(Notice.state()["scope"]["confirmed"] == 1 and not Notice.state()["scope"]["total_known"], "M04: one distinct request, no fabricated total")
+	check(Story.evidence.grade("log_contract") == "verified", "M04: applying the old logging rules in an investigation updates the evidence record")
+	return await wait_until(func() -> bool: return active("c08_05"), "M05 starts after the scope is recorded")
+
+
+func _rollout_config(sellers: Array, owner: String) -> String:
+	return JSON.stringify({"enabledSellers": sellers, "observer": owner, "rollbackOn": "notice_mismatch"}, "  ") + "\n"
+
+
+func _m05() -> bool:
+	var owner := "hana" if _profile == "recover" else "mina"
+	if _profile == "recover":
+		check(Story.active.submit_form("rollout", {"scope": "all", "followup": "omit", "owner": owner}).size() == 2,
+			"M05: combining the caches and dropping the follow-up is returned")
+	check(Story.active.submit_form("rollout", {"scope": "sunrise", "followup": "ticket", "owner": owner}).is_empty(),
+		"M05: accept a limited restoration with an owner and a future ticket")
+	check(Game.state["issues"].any(func(item: Dictionary) -> bool: return item["id"] == "SEC-017" and item["status"] == "todo"),
+		"M05: a real follow-up card appears in TaskBoard")
+	await command("git switch main")
+	await command("git pull")
+	check(FileAccess.file_exists(Workspace.resolve(Notice.CONFIG)), "M05: config is delivered by the real repository")
+	await command("git switch -c fix/notice-restoration")
+	var recovering := _profile == "recover"
+	await edit(Notice.CONFIG, _rollout_config(["sunrise", "moonlight"] if recovering else ["sunrise"], owner))
+	await command("npm test")
+	check(Story.active.is_done("tests"), "M05: valid structure passes local checks")
+	var pr := await _ship("fix/notice-restoration", "fix(sellers): reopen notices at Sunrise")
+	if pr.is_empty():
+		return false
+	if recovering:
+		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "fail", "M05: CI rejects restoring unverified sellers"):
+			return false
+		await edit(Notice.CONFIG, _rollout_config(["sunrise"], owner))
+		await edit("README.md", Workspace.read_file("README.md") + "\nUnrelated cache cleanup notes.\n")
+		await command("git add .")
+		await command('git commit -m "fix: limit notices and add unrelated notes"')
+		await command("git push")
+		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "pass" and pr["review"]["state"] == "changes",
+			"M05: Nakyung rejects changes outside the rollout file even when CI is green"):
+			return false
+		await command("git restore --source=main -- README.md")
+		await edit(Notice.CONFIG, _rollout_config(["sunrise"], "mina"))
+		await command("git add .")
+		await command('git commit -m "fix: keep only the Sunrise config"')
+		await command("git push")
+		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "pass" and pr["review"]["state"] == "changes",
+			"M05: green CI doesn't replace agreement on the observer"):
+			return false
+		await edit(Notice.CONFIG, _rollout_config(["sunrise"], owner))
+		await command("git add .")
+		await command('git commit -m "fix: match the agreed observer"')
+		await command("git push")
+	if not await wait_until(func() -> bool: return pr["state"] == "merged" and Notice.state().get("applied", false),
+		"M05: Nakyung merges and restores only Sunrise", 90.0):
+		return false
+	check(not Notice.state().has("observation") and Story.status("c08_05") == "active",
+		"M05: the rollout still needs a human to read its observation")
+	Game._save()
+	_desktop.close_all()
+	check(Game.load_game(), "M05: reload the workspace after merging the rollout")
+	await Story.resume()
+	var archive := _archive()
+	check(archive != null and _click(archive, Game.L("첫 관찰 보고 받기", "Read the first observation")), "M05: read the report using the actual Monitor control")
+	var observation: Dictionary = Notice.state().get("observation", {})
+	check(observation.get("seller") == "sunrise" and observation.get("observer") == owner and int(observation.get("sample", 0)) == 2,
+		"M05: the first observation stays tied to the chosen owner and shop")
+	return await wait_until(func() -> bool: return active("c08_06"), "M06 starts after the observation")
+
+
+func _m06() -> void:
+	_desktop.open_resource("docs", "")
+	check(Docs.forms().any(func(form: Dictionary) -> bool: return form["id"] == "customer_notice"), "M06: Yuri's draft is in the Docs app")
+	if _profile == "recover":
+		check(Story.active.submit_form("customer_notice", {"facts": "certain", "action": "all", "next": "soon"}).size() == 3,
+			"M06: Yuri returns the overclaim, broad rollout claim, and missing time")
+		check(not Notice.state().has("notice"), "M06: a rejected draft is never treated as sent")
+	check(Story.active.submit_form("customer_notice", {"facts": "scoped", "action": "limited", "next": "time"}).is_empty(),
+		"M06: Yuri approves a bounded notice and a definite update")
+	await wait_until(func() -> bool: return Game.state["day_done"], "day 23 ends after the notice")
+	check(Story.chapter_missions(8).size() == 6 and _paused_days == [23], "six tasks are available and only day 23 pauses")
+	Game._save()
+	check(Game.load_game() and Notice.state()["notice"]["next_update"] == "10:00", "the approved notice and update time persist")
+	Game.next_day()
+	check(Game.day() == 23 and not Story.can_continue_chapter(), "the unavailable day 24 remains gated")
 
 
 func finish() -> void:

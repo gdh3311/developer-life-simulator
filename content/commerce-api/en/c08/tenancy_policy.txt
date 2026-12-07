@@ -4,3 +4,9 @@ Seller data separation
 2. Cache, search and log keys include the seller ID. Product slugs can repeat across sellers.
 3. When joining key parts, make sure a separator inside an ID can't make two keys equal. (e.g. a JSON array)
 4. A report of another seller's content showing up is a security incident: reproduce → minimal fix → scope of exposure.
+
+### Staged restoration · SEC-016
+Keep yesterday's key fix. Sunrise is the only shop in the first page check. Notices for other sellers remain paused.
+In config/notice_rollout.json, enabledSellers contains only the Sunrise ID, sunrise.
+Set observer to the owner selected in Docs (hana or mina). Use notice_mismatch for rollbackOn.
+Change only the config file in this PR. Verify expansion and the shared price-cache contract in a separate issue.

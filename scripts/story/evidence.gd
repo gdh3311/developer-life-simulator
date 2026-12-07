@@ -120,6 +120,7 @@ const SOURCES := {
 	"c07_06": {"ko": "돌아왔더니 해결됐다", "en": "Back, and it's fixed"},
 	"c07_07": {"ko": "어려운 피드백", "en": "Hard feedback"},
 	"c07_08": {"ko": "다음 역할의 이름", "en": "The name of the next role"},
+	"c08_04": {"ko": "어디까지 보였나요", "en": "How far did it show?"},
 	"jw_shipping": {"ko": "지우의 배송비 PR", "en": "Jiwoo's shipping fee PR"},
 	"jw_boxes": {"ko": "지우의 상자 수 PR", "en": "Jiwoo's box count PR"},
 }
@@ -211,6 +212,7 @@ func _rules() -> Array:
 		["c02_06", "idempotency_evidence", "concurrent", "c02_06", func() -> bool: return _done("c02_06")],
 		["c05_04", "idempotency_evidence", "sequential", "c05_04", func() -> bool: return _done("c05_04")],
 		["c02_04", "log_contract", "minimal", "c02_04", func() -> bool: return _done("c02_04")],
+		["c08_04", "log_contract", "verified", "c08_04", func() -> bool: return _done("c08_04") and _done("c02_04")],
 		["c04_03", "ledger_evidence", "sampled", "c04_03", func() -> bool: return _done("c04_03")],
 		["c04_04", "ledger_evidence", "sampled", "c04_04", func() -> bool: return _done("c04_04")],
 		["c06_05", "ledger_evidence", "reconciled", "c06_05", func() -> bool: return _done("c06_05") and _done("c04_04")],

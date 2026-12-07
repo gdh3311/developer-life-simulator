@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Monitor: production service status, error-rate chart and a live log stream.
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const NoticeArchive := preload("res://scripts/apps/notice_archive.gd")
 
 const SERVICES := [["api", "commerce-api"], ["auth", "auth-service"], ["payments", "payments"]]
 const LOGS := {
@@ -44,12 +45,20 @@ var _timer: Timer
 var _series: Array = []
 var _rng := RandomNumberGenerator.new()
 var _reported_mode := ""
+var _live: Control
+var _archive_button: Button
+var _archive: Control
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 10)
 	var top := UITheme.vbox(10)
-	add_child(UITheme.margin(top, 14))
+	_live = UITheme.margin(top, 14)
+	add_child(_live)
+	_archive_button = UITheme.button(Game.L("공지 사고 보관 기록", "Notice incident archive"))
+	_archive_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_archive_button.pressed.connect(open_archive.bind("notice"))
+	top.add_child(_archive_button)
 	_rollout = UITheme.vbox(8)
 	top.add_child(_rollout)
 	_cards = UITheme.hbox(10)
@@ -86,10 +95,30 @@ func _ready() -> void:
 		if kind == "rollout":
 			_render_rollout())
 	Story.objectives_changed.connect(_render_rollout)
+	Story.objectives_changed.connect(_update_archive_access)
+	_update_archive_access()
 	_render_cards()
 	_render_rollout()
 	for i in 8:
 		_tick()
+
+
+func _update_archive_access() -> void:
+	_archive_button.visible = Story.status("c08_04") in ["active", "done"]
+
+
+func open_archive(target: String) -> void:
+	if target != "notice" or not _archive_button.visible or is_instance_valid(_archive):
+		return
+	var view := NoticeArchive.new()
+	view.back_requested.connect(func() -> void:
+		_archive.queue_free()
+		_archive = null
+		_live.show())
+	_archive = UITheme.margin(view, 14)
+	_archive.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_live.hide()
+	add_child(_archive)
 
 
 func _mode() -> String:

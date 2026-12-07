@@ -209,7 +209,7 @@ func close_all() -> void:
 func open_resource(app_id: String, target: String) -> void:
 	if top_window_app() != app_id:
 		open_app(app_id)
-	var method := {"wiki": "open_page", "ide": "open_file", "codehub": "open_mission_diff", "browser": "open_page", "tasks": "open_product_tab", "chat": "open_channel"}.get(app_id, "") as String
+	var method := {"wiki": "open_page", "ide": "open_file", "codehub": "open_mission_diff", "browser": "open_page", "tasks": "open_product_tab", "chat": "open_channel", "monitor": "open_archive"}.get(app_id, "") as String
 	if method != "":
 		var content := _find_method(_open[app_id], method)
 		if content != null:

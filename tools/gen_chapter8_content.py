@@ -1,12 +1,14 @@
 """Generate Chapter 8 (the dashboard full of green) content for both languages.
 
-Writes content/commerce-api/{ko,en}/c08/* and hidden CI under content/ci/{ko,en}/c08_02, c08_03.
+Writes content/commerce-api/{ko,en}/c08/* and the chapter's hidden CI.
 Day 22: M01 three AICode converter PRs for the legacy order export (amount, phone, order time),
 M02 the order-time converter whose code and tests share one wrong assumption (the legacy time is
 Korean time, the AI read it as UTC), M03 the seller notice cache keyed without the seller.
+Day 23: the staged notice restoration config contract and tests.
 Run with a scratch directory as the second argument to check every variant with node.
 """
 from pathlib import Path
+import json
 import subprocess
 import shutil
 import sys
@@ -267,10 +269,54 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+ROLLOUT_TEST = """import test from 'node:test';
+import assert from 'node:assert/strict';
+import {{ readFileSync }} from 'node:fs';
+
+const config = JSON.parse(readFileSync(new URL('../config/notice_rollout.json', import.meta.url), 'utf8'));
+
+test({name}, () => {{
+  assert.ok(Array.isArray(config.enabledSellers) && config.enabledSellers.length > 0);
+  assert.ok(['hana', 'mina'].includes(config.observer));
+  assert.equal(config.rollbackOn, 'notice_mismatch');
+}});
+"""
+ROLLOUT_CI = """import test from 'node:test';
+import assert from 'node:assert/strict';
+import {{ readFileSync }} from 'node:fs';
+
+const config = JSON.parse(readFileSync(new URL('../config/notice_rollout.json', import.meta.url), 'utf8'));
+
+test({name}, () => {{
+  assert.deepEqual(Object.keys(config).sort(), ['enabledSellers', 'observer', 'rollbackOn']);
+  assert.deepEqual(config.enabledSellers, ['sunrise']);
+  assert.ok(['hana', 'mina'].includes(config.observer));
+  assert.equal(config.rollbackOn, 'notice_mismatch');
+}});
+"""
+RESTORATION = {
+    "ko": """
+### 제한 재개 · SEC-016
+어제의 키 수정은 유지한다. 해오름만 첫 화면 대조에 참가하며 다른 판매자의 공지는 대기 상태를 유지한다.
+config/notice_rollout.json의 enabledSellers에 해오름 식별자 sunrise만 담는다.
+observer는 Docs에서 정한 담당(hana 또는 mina)이다. rollbackOn은 notice_mismatch다.
+이번 PR은 설정 파일만 변경한다. 전체 확대와 가격 캐시 공통 계약은 별도 이슈에서 검증한다.
+""",
+    "en": """
+### Staged restoration · SEC-016
+Keep yesterday's key fix. Sunrise is the only shop in the first page check. Notices for other sellers remain paused.
+In config/notice_rollout.json, enabledSellers contains only the Sunrise ID, sunrise.
+Set observer to the owner selected in Docs (hana or mina). Use notice_mismatch for rollbackOn.
+Change only the config file in this PR. Verify expansion and the shared price-cache contract in a separate issue.
+""",
+}
+
+
 def files(lang):
     base = ROOT / "content" / "commerce-api" / lang / "c08"
     ci2 = ROOT / "content" / "ci" / lang / "c08_02"
     ci3 = ROOT / "content" / "ci" / lang / "c08_03"
+    ci5 = ROOT / "content" / "ci" / lang / "c08_05"
     th = TEST_HEAD
     a, p, tm, nt = names(AMOUNT_T, lang), names(PHONE_T, lang), names(TIME_T, lang), names(NOTICE_T, lang)
     tci, nci = names(TIME_CI_T, lang), names(NOTICE_CI_T, lang)
@@ -294,7 +340,11 @@ def files(lang):
             + NOTICE_CI.format(a=nci[0], b=nci[1], c=nci[2])
             + CONTRACT_CHECK.format(name=nci[3], own="'notice_cache.test.ts'", symbol="NoticeCache"),
         base / "legacy_export_policy.txt": pick(POLICY, lang),
-        base / "tenancy_policy.txt": pick(TENANCY, lang),
+        base / "tenancy_policy.txt": pick(TENANCY, lang).rstrip() + "\n" + RESTORATION[lang],
+        base / "notice_rollout.test.ts": ROLLOUT_TEST.format(name=json.dumps(
+            "재개 대상, 관찰 담당, 중단 조건이 정해졌다" if lang == "ko" else "the rollout has sellers, an observer, and a stop condition", ensure_ascii=False)),
+        ci5 / "ci_notice_rollout.test.ts": ROLLOUT_CI.format(name=json.dumps(
+            "[CI] 해오름 한 곳만 재개하고 불일치 시 멈춘다" if lang == "ko" else "[CI] only Sunrise resumes and a mismatch stops the rollout", ensure_ascii=False)),
     }
 
 
