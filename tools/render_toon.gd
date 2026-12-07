@@ -5,7 +5,8 @@ extends Node
 ##   - content/web/editorial.png: four article pictures in a 2×2 sheet (the browser crops quadrants).
 ## Needs a window (not --headless) and the autoloads, so it runs as a scene. From a copy of the
 ## project that has been imported once:
-##   godot --path <project> res://tools/render_toon.tscn -- <out_dir>
+##   godot --path <project> res://tools/render_toon.tscn -- <out_dir> [ids...]
+## (with ids, only those desk thumbnails are rendered and the editorial sheet is skipped)
 ## then copy <out_dir>/desk/*.png to content/desk/ and <out_dir>/editorial.png to content/web/.
 
 const DeskModels := preload("res://scripts/room/desk_models.gd")
@@ -16,12 +17,14 @@ const SCALE := 2            # supersampling; images are rendered larger and scal
 const OUTLINE_PX := 1.6     # outline width in final pixels
 
 var _out := ""
+var _only: Array = []
 var _cache := {}
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_out = args[0] if args.size() > 0 else "user://renders"
+	_only = args.slice(1)
 	DirAccess.make_dir_recursive_absolute(_out.path_join("desk"))
 	_run.call_deferred()
 
@@ -31,15 +34,16 @@ func _run() -> void:
 		if not f.ends_with(".png") or f in ["mat_none.png", "walnut-surface.png"]:
 			continue
 		var id := f.get_basename()
-		if not ResourceLoader.exists(MODELS + id + ".glb"):
+		if not ResourceLoader.exists(MODELS + id + ".glb") or (not _only.is_empty() and not (id in _only)):
 			continue
 		var old := Image.load_from_file(ProjectSettings.globalize_path("res://content/desk/" + f))
 		var image := await _thumbnail(id, old.get_size())
 		image.save_png(_out.path_join("desk/" + f))
 		print("RENDER desk ", f, " ", image.get_size())
-	var sheet := await _editorial()
-	sheet.save_png(_out.path_join("editorial.png"))
-	print("RENDER editorial ", sheet.get_size())
+	if _only.is_empty():
+		var sheet := await _editorial()
+		sheet.save_png(_out.path_join("editorial.png"))
+		print("RENDER editorial ", sheet.get_size())
 	print("RENDER_DONE")
 	get_tree().quit()
 

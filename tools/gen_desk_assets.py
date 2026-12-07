@@ -43,6 +43,9 @@ RENDER_ONLY = [
     ("decor_cube", "decor", {"ko": "큐브 퍼즐", "en": "Puzzle cube"}, {"tickets": 5}),
     ("decor_bonsai", "decor", {"ko": "분재", "en": "Bonsai"}, {"achievement": "specialist"}),
     ("decor_snowglobe", "decor", {"ko": "도시 스노우볼", "en": "City snow globe"}, {"story": "c05_08"}),
+    ("decor_sticky_notes", "decor", {"ko": "지우의 스티커 노트", "en": "Jiwoo's sticky notes"}, {"story": "c07_07"}),
+    ("decor_one_on_one", "decor", {"ko": "1:1 노트", "en": "1:1 notebook"}, {"flag": ["c07_role", "lead"]}),
+    ("decor_paper_stack", "decor", {"ko": "논문 더미", "en": "Stack of papers"}, {"flag": ["c07_role", "technical"]}),
 ]
 
 

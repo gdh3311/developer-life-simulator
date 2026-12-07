@@ -93,7 +93,7 @@ static func equipped(slot: String) -> Dictionary:
 
 
 ## Unlock rules: owned (bought in the shop), rank (reached), story (mission done), achievement,
-## tickets (small tickets finished), stat [key, n]. Custom items are free.
+## tickets (small tickets finished), stat [key, n], flag [key, value] (a story choice). Custom items are free.
 static func unlocked(it: Dictionary) -> bool:
 	var u: Dictionary = it.get("unlock", {})
 	if u.has("owned") and not Game.state["owned"].has(u["owned"]):
@@ -107,6 +107,8 @@ static func unlocked(it: Dictionary) -> bool:
 	if u.has("tickets") and _tickets_done() < int(u["tickets"]):
 		return false
 	if u.has("stat") and Game.stat(String(u["stat"][0])) < int(u["stat"][1]):
+		return false
+	if u.has("flag") and String(Game.state["flags"].get(String(u["flag"][0]), "")) != String(u["flag"][1]):
 		return false
 	return true
 
@@ -122,7 +124,7 @@ static func lock_reason(it: Dictionary) -> String:
 		return Game.L("Shoply에서 구매하면 열림", "Unlocks with a Shoply purchase")
 	if u.has("rank"):
 		return Game.L("%s 이상" % Game.tx(Game.RANKS[clampi(int(u["rank"]), 0, Game.RANKS.size() - 1)]), "%s or above" % Game.tx(Game.RANKS[clampi(int(u["rank"]), 0, Game.RANKS.size() - 1)]))
-	if u.has("story"):
+	if u.has("story") or u.has("flag"):
 		return Game.L("이야기를 진행하면 열림", "Unlocks as the story continues")
 	if u.has("achievement"):
 		var a: Dictionary = Story.career.ACHIEVEMENTS.get(String(u["achievement"]), {}) if Story.career != null else {}

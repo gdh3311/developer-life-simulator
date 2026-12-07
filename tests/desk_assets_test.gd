@@ -55,7 +55,7 @@ func _run() -> void:
 	Game.set_time(15 * 60)
 	DeskItems.reload()
 	check(DeskItems.slots().size() == 5 and DeskItems.catalog()["items"].size() >= 31, "the catalog lists five slots, the built-in items, mats and toys")
-	check(DeskItems.decor_items().size() == 14, "fourteen collectible props")
+	check(DeskItems.decor_items().size() == 17, "seventeen collectible props")
 	var all_load: bool = DeskItems.catalog()["items"].all(func(it: Dictionary) -> bool: return DeskItems.texture(it) != null)
 	check(all_load, "every built-in item loads as a texture")
 	for slot in DeskItems.slots():
@@ -179,6 +179,7 @@ func _decorate() -> void:
 	Game.emit_event("ticket_done", {"ticket": "t01"})
 	check(DeskItems.unlocked(duck) and "decor_duck" in Game.state["desk"].get("seen", []), "finishing a ticket unlocks the duck and announces it once")
 	check(DeskItems.newly_unlocked().is_empty(), "the announcement doesn't repeat")
+	_chapter7_props()
 	_main._desktop.open_resource("browser", "shop")
 	var browser = _main._desktop._find_method(_main._desktop._open["browser"], "open_page")
 	for button: Button in browser.find_children("*", "Button", true, false):
@@ -261,3 +262,23 @@ func _decorate() -> void:
 	Game.set_time(20 * 60 + 10)
 	await pause(0.2)
 	await capture("desk_city_night")
+
+
+## Chapter 7: Jiwoo's sticky notes come with the rewritten feedback; the career talk picks the 1:1
+## notebook (lead) or the paper stack (technical), never both.
+func _chapter7_props() -> void:
+	var notes := DeskItems.item("decor_sticky_notes")
+	var one := DeskItems.item("decor_one_on_one")
+	var papers := DeskItems.item("decor_paper_stack")
+	check(not notes.is_empty() and not one.is_empty() and not papers.is_empty(), "chapter 7 adds three props")
+	check(not DeskItems.unlocked(notes) and not DeskItems.unlocked(one) and not DeskItems.unlocked(papers), "chapter 7 props start locked")
+	check(DeskItems.lock_reason(one) == DeskItems.lock_reason(notes), "a path prop's hint doesn't spoil the choice")
+	Game.state["story"]["c07_07"] = {"status": "done"}
+	Game.state["flags"]["c07_role"] = "lead"
+	check(DeskItems.unlocked(notes), "the rewritten feedback unlocks Jiwoo's sticky notes")
+	check(DeskItems.unlocked(one) and not DeskItems.unlocked(papers), "the lead path unlocks the 1:1 notebook only")
+	Game.state["flags"]["c07_role"] = "technical"
+	check(DeskItems.unlocked(papers) and not DeskItems.unlocked(one), "the technical path unlocks the paper stack only")
+	Game.state["story"].erase("c07_07")
+	Game.state["flags"].erase("c07_role")
+	DeskItems.newly_unlocked()

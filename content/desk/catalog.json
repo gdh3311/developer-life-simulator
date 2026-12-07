@@ -593,6 +593,60 @@
       "unlock": {
         "story": "c05_08"
       }
+    },
+    {
+      "id": "decor_sticky_notes",
+      "slot": "decor",
+      "name": {
+        "ko": "지우의 스티커 노트",
+        "en": "Jiwoo's sticky notes"
+      },
+      "file": "res://content/desk/decor_sticky_notes.png",
+      "size": [
+        84,
+        51
+      ],
+      "unlock": {
+        "story": "c07_07"
+      }
+    },
+    {
+      "id": "decor_one_on_one",
+      "slot": "decor",
+      "name": {
+        "ko": "1:1 노트",
+        "en": "1:1 notebook"
+      },
+      "file": "res://content/desk/decor_one_on_one.png",
+      "size": [
+        100,
+        50
+      ],
+      "unlock": {
+        "flag": [
+          "c07_role",
+          "lead"
+        ]
+      }
+    },
+    {
+      "id": "decor_paper_stack",
+      "slot": "decor",
+      "name": {
+        "ko": "논문 더미",
+        "en": "Stack of papers"
+      },
+      "file": "res://content/desk/decor_paper_stack.png",
+      "size": [
+        86,
+        79
+      ],
+      "unlock": {
+        "flag": [
+          "c07_role",
+          "technical"
+        ]
+      }
     }
   ]
 }

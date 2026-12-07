@@ -386,6 +386,11 @@ func _end_of_chapter() -> void:
 	check(Story.Chapters.DATA[7]["complete"] and Story.can_continue_chapter(), "chapter 7 is complete and continues into chapter 8")
 	var ending: Dictionary = preload("res://scripts/story/epilogue.gd").new().compose()
 	check(String(ending.get("focus", "")) == ("technical" if _profile == "recover" else "lead"), "the provisional ending reads the chosen role")
+	var Desk := preload("res://scripts/room/desk_items.gd")
+	var path_prop := "decor_paper_stack" if _profile == "recover" else "decor_one_on_one"
+	var other_prop := "decor_one_on_one" if _profile == "recover" else "decor_paper_stack"
+	check(Desk.unlocked(Desk.item("decor_sticky_notes")), "Jiwoo's sticky notes are on offer for the desk")
+	check(Desk.unlocked(Desk.item(path_prop)) and not Desk.unlocked(Desk.item(other_prop)), "the chosen role unlocks its own desk prop")
 
 
 func finish() -> void:

@@ -11,7 +11,7 @@ godot --headless --path <copy> --editor --quit
 godot --path <copy> res://tools/render_toon.tscn -- <out_dir>
 ```
 
-then copy `<out_dir>/desk/*.png` to `content/desk/` and `<out_dir>/editorial.png` to `content/web/`.
+Add item ids after `<out_dir>` to render only those thumbnails (the editorial sheet is skipped). New items need a PNG at twice their catalogue size in `content/desk/` first; the renderer keeps that size. Then copy `<out_dir>/desk/*.png` to `content/desk/` and `<out_dir>/editorial.png` to `content/web/`.
 
 The 3D models themselves still come from Blender:
 
@@ -46,6 +46,9 @@ Open **Dashboard → My desk → Arrange desk**, or choose **Arrange my desk** i
 | Puzzle cube | 5 small tickets |
 | Bonsai | achievement "Specialist" |
 | City snow globe | finishing Chapter 5 |
+| Jiwoo's sticky notes | rewriting the feedback in Chapter 7 |
+| 1:1 notebook | choosing the lead path in Chapter 7 |
+| Stack of papers | choosing the technical path in Chapter 7 |
 
 Mats: navy felt (free), cork (Junior), pixel pattern (first merge), RGB (with the RGB keyboard).
 

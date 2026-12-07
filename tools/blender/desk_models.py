@@ -780,6 +780,73 @@ def decor_notebook():
     decor_finish(s, "decor_notebook", parts, yaw=-22, elevation=30)
 
 
+def decor_sticky_notes():
+    """Jiwoo's pad of sticky notes, a few loose sheets on top (chapter 7, rewritten feedback)."""
+    s = reset()
+    yellow = mat("note paper", "#f6d55c", 0.88)
+    pale = mat("note paper light", "#fae79a", 0.9)
+    pink = mat("note paper pink", "#f4a6b8", 0.9)
+    ink = mat("felt ink", "#2b3a55", 0.6)
+    parts = [cube("pad", (0.076, 0.076, 0.018), (0, 0, 0.009), yellow, bev=0.0012)]
+    top = cube("top sheet", (0.076, 0.076, 0.0012), (0, 0, 0.0186), pale, bev=0.0004)
+    parts.append(top)
+    loose = cube("loose sheet", (0.074, 0.074, 0.0012), (0.046, -0.018, 0.0007), pink, bev=0.0004)
+    loose.rotation_euler.z = math.radians(-17)
+    parts.append(loose)
+    for i, (x, w) in enumerate([(-0.010, 0.050), (-0.016, 0.038), (-0.006, 0.044)]):
+        parts.append(cube("line%d" % i, (w, 0.0032, 0.0006), (x, 0.018 - i * 0.013, 0.0194), ink))
+    parts.append(lettering("JW", 0.012, (0.022, -0.024, 0.0194), ink))
+    decor_finish(s, "decor_sticky_notes", parts, yaw=-14, elevation=34)
+
+
+def decor_one_on_one():
+    """A spiral 1:1 notebook with a pen clipped to it (chapter 7, lead path)."""
+    s = reset()
+    cover = mat("kraft cover", "#a9774a", 0.85)
+    paper = mat("ruled paper", "#efe9dc", 0.9)
+    wire = mat("spiral wire", "#9aa1aa", 0.3, 0.85)
+    ink = mat("stamp ink", "#2f3f63", 0.55)
+    pen_col = mat("pen barrel", "#c0392b", 0.35, coat=0.3)
+    parts = [cube("back cover", (0.150, 0.110, 0.002), (0, 0, 0.001), cover, bev=0.001),
+             cube("pages", (0.146, 0.106, 0.010), (0.001, 0, 0.007), paper, bev=0.001),
+             cube("front cover", (0.150, 0.110, 0.002), (0, 0, 0.013), cover, bev=0.001)]
+    for i in range(11):
+        r = cylinder("ring%d" % i, 0.0045, 0.0022, (-0.071, -0.047 + i * 0.0094, 0.007), wire, verts=16)
+        r.rotation_euler.y = math.pi / 2
+        parts.append(r)
+    parts.append(cube("label", (0.070, 0.024, 0.0006), (0.010, 0.026, 0.0143), paper, bev=0.0003))
+    parts.append(lettering("1:1", 0.016, (0.010, 0.026, 0.0148), ink))
+    pen = cylinder("pen", 0.0042, 0.120, (0.052, -0.004, 0.019), pen_col, verts=20)
+    pen.rotation_euler = (math.pi / 2, 0, 0.08)
+    parts.append(pen)
+    decor_finish(s, "decor_one_on_one", parts, yaw=-18, elevation=32)
+
+
+def decor_paper_stack():
+    """A stack of printed papers with a binder clip (chapter 7, technical path)."""
+    s = reset()
+    sheet_cols = ["#f3f0e8", "#ebe6da", "#f6f4ee", "#e6e0d1"]
+    black = mat("binder clip", "#1f2326", 0.4, 0.6)
+    steel = mat("clip handles", "#b8bec6", 0.3, 0.9)
+    ink = mat("print ink", "#3a3f48", 0.7)
+    parts = []
+    z = 0.0
+    for i in range(14):
+        col = mat("sheet%d" % i, sheet_cols[i % 4], 0.92)
+        sheet = cube("sheet%d" % i, (0.105, 0.148, 0.0022), ((i * 7 % 5 - 2) * 0.0016, (i * 3 % 5 - 2) * 0.0014, z + 0.0011), col)
+        sheet.rotation_euler.z = math.radians((i * 5 % 9) - 4)
+        parts.append(sheet)
+        z += 0.0022
+    for i in range(6):
+        parts.append(cube("text%d" % i, (0.070 if i else 0.050, 0.004, 0.0004), (-0.006, 0.050 - i * 0.012, z + 0.0002), ink))
+    parts.append(cube("clip", (0.032, 0.012, z + 0.006), (0, 0.072, (z + 0.006) / 2), black, bev=0.002))
+    for dx in (-0.010, 0.010):
+        h = cylinder("handle", 0.0011, 0.024, (dx, 0.080, z + 0.012), steel, verts=12)
+        h.rotation_euler.x = math.radians(-60)
+        parts.append(h)
+    decor_finish(s, "decor_paper_stack", parts, yaw=-10, elevation=30)
+
+
 def scene_work_lamp():
     s = reset()
     enamel = mat("sage enamel", "#4d5a55", 0.39, 0.31)
@@ -876,6 +943,9 @@ BUILDERS = {
     "decor_task_lamp": decor_task_lamp,
     "decor_film_camera": decor_film_camera,
     "decor_notebook": decor_notebook,
+    "decor_sticky_notes": decor_sticky_notes,
+    "decor_one_on_one": decor_one_on_one,
+    "decor_paper_stack": decor_paper_stack,
     "scene_work_lamp": scene_work_lamp,
     "mat_navy": lambda: desk_mat("mat_navy", "navy"),
     "mat_pixel": lambda: desk_mat("mat_pixel", "pixel"),

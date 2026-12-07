@@ -138,5 +138,17 @@
   "kb_moss": [
     700,
     161
+  ],
+  "decor_sticky_notes": [
+    84,
+    51
+  ],
+  "decor_one_on_one": [
+    100,
+    50
+  ],
+  "decor_paper_stack": [
+    86,
+    79
   ]
 }
