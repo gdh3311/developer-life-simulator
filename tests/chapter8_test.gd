@@ -1,10 +1,13 @@
 extends Node
-## Chapter 8, days 22–23, on the real Git workspace with Node tests and hidden CI.
+## Chapter 8, days 22–24, on the real Git workspace with Node tests and hidden CI.
 ## prevent (ko, lead): flags the order-time line in the pilot review, writes the contract test first,
 ##   fixes the notice cache key with a JSON pair at once.
 ## recover (en, technical): LGTMs all three pilot PRs, first writes a "contract" test that agrees with
 ##   the AI (not accepted), then the real one; ships a naive 'seller:slug' key that hidden CI rejects.
 ## Both: continue from day 22, scope the incident, restore a single shop, and review the notice.
+## Day 24: prevent reports measured review time with the limits (measured) and limits AI tests and
+##   seller data; recover reports writing time with the limits (qualified) and stops AI on seller data.
+##   Both end on the chapter 8 screen: the green badge and what it doesn't explain.
 
 const Desktop := preload("res://scripts/desktop/desktop.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
@@ -120,8 +123,9 @@ func _run() -> void:
 		await _m01()
 		await _m02()
 		await _m03()
-		if await _continue_from_day22() and await _m04() and await _m05():
-			await _m06()
+		if await _continue_from_day22() and await _m04() and await _m05() and await _m06():
+			if await _m07():
+				await _m08()
 	finish()
 
 
@@ -400,7 +404,7 @@ func _m05() -> bool:
 	return await wait_until(func() -> bool: return active("c08_06"), "M06 starts after the observation")
 
 
-func _m06() -> void:
+func _m06() -> bool:
 	_desktop.open_resource("docs", "")
 	check(Docs.forms().any(func(form: Dictionary) -> bool: return form["id"] == "customer_notice"), "M06: Yuri's draft is in the Docs app")
 	if _profile == "recover":
@@ -409,12 +413,64 @@ func _m06() -> void:
 		check(not Notice.state().has("notice"), "M06: a rejected draft is never treated as sent")
 	check(Story.active.submit_form("customer_notice", {"facts": "scoped", "action": "limited", "next": "time"}).is_empty(),
 		"M06: Yuri approves a bounded notice and a definite update")
-	await wait_until(func() -> bool: return Game.state["day_done"], "day 23 ends after the notice")
-	check(Story.chapter_missions(8).size() == 6 and _paused_days == [23], "six tasks are available and only day 23 pauses")
+	if not await wait_until(func() -> bool: return Game.state["day_done"], "day 23 ends after the notice"):
+		return false
+	check(_paused_days.is_empty(), "day 23 ends without a content pause")
 	Game._save()
 	check(Game.load_game() and Notice.state()["notice"]["next_update"] == "10:00", "the approved notice and update time persist")
-	Game.next_day()
-	check(Game.day() == 23 and not Story.can_continue_chapter(), "the unavailable day 24 remains gated")
+	await Story.resume()
+	_desktop._show_day_summary()
+	check(not _desktop._content_done and not _desktop._chapter_done, "day 23 resumes with a normal next workday")
+	_desktop._on_next_day()
+	return await wait_until(func() -> bool: return active("c08_07"), "M07 begins on day 24 from the normal desk transition")
+
+
+func _m07() -> bool:
+	_desktop.open_resource("docs", "")
+	var form: Dictionary = {}
+	for f: Dictionary in Docs.forms():
+		if f["id"] == "automation_report":
+			form = f
+	check(not form.is_empty(), "M07: the pilot report is in the Docs app")
+	var measured := preload("res://scripts/story/missions/c08_07_whose_time.gd").review_seconds()
+	check(measured > 0 and Game.tx(form.get("intro", {})).contains(Game.tx(preload("res://scripts/story/missions/c08_07_whose_time.gd").duration_text(measured))),
+		"M07: the report shows the review time measured on day 22")
+	if _profile == "prevent":
+		check(Story.active.submit_form("automation_report", {"headline": "guess", "appendix": "limits"}).size() == 1, "M07: Daniel returns a guessed review time")
+		check(Story.active.submit_form("automation_report", {"headline": "with_review", "appendix": "limits"}).is_empty(), "M07: measured review time with the limits is accepted")
+		check(Story.evidence.grade("automation_report") == "measured", "M07: automation_report is measured")
+	else:
+		check(Story.active.submit_form("automation_report", {"headline": "written", "appendix": "blame"}).size() == 1, "M07: Nakyung returns an appendix that only assigns blame")
+		check(Story.active.submit_form("automation_report", {"headline": "written", "appendix": "limits"}).is_empty(), "M07: writing time with the limits is accepted")
+		check(Story.evidence.grade("automation_report") == "qualified", "M07: automation_report is qualified")
+	check(int(Game.state["flags"].get("c08_report", {}).get("review_seconds", -1)) == measured, "M07: the report keeps the measured seconds")
+	return await wait_until(func() -> bool: return active("c08_08"), "M08 starts after the report")
+
+
+func _m08() -> void:
+	if _profile == "prevent":
+		check(Story.active.submit_form("tool_policy", {"converters": "allow", "tests": "allow", "tenancy": "allow"}).size() == 2,
+			"M08: allowing AI tests alone and AI on seller data are both sent back")
+		check(Story.active.submit_form("tool_policy", {"converters": "allow", "tests": "limit", "tenancy": "limit"}).is_empty(), "M08: a limited policy is published")
+	else:
+		check(Story.active.submit_form("tool_policy", {"converters": "stop", "tests": "stop", "tenancy": "stop"}).size() == 1, "M08: Alex returns stopping everything")
+		check(Story.active.submit_form("tool_policy", {"converters": "limit", "tests": "limit", "tenancy": "stop"}).is_empty(), "M08: a policy that stops AI on seller data is published")
+	check(Game.state["flags"].get("c08_tools", {}).get("tests", "") == "limit", "M08: the tool policy is recorded")
+	if not await wait_until(func() -> bool: return Game.state["day_done"], "day 24 ends after the tool policy"):
+		return
+	check(Story.chapter_missions(8).size() == 8 and Story.chapter_missions(8).all(func(m) -> bool: return Story.status(m.id) == "done"), "all eight chapter 8 tasks are done")
+	check(Story.Chapters.DATA[8]["complete"] and not Story.can_continue_chapter() and _paused_days.is_empty(), "chapter 8 is complete and nothing after it is offered")
+	_desktop._show_day_summary()
+	check(_desktop._chapter_done, "day 24 ends the chapter")
+	_desktop._on_next_day()
+	await get_tree().process_frame
+	var texts: Array = _desktop._overlay.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) if _desktop._overlay != null else []
+	var all_text := "
+".join(texts)
+	check(all_text.contains(Game.L("배지가 설명하지 않는 것", "What the badge doesn't explain")), "the chapter 8 ending lists what the badge doesn't explain")
+	check(all_text.contains(Game.L("계약 테스트가 잡았다", "contract test caught")) == (_profile == "recover"), "the ending says who caught the time zone assumption")
+	check(all_text.contains(Game.L("배지 옆에 링크로 붙었다", "linked next to the badge")), "a qualified or measured report is linked next to the badge")
+	check(_desktop._overlay.find_child("EpilogueButton", true, false) != null, "the chapter 8 ending offers the ending so far")
 
 
 func finish() -> void:

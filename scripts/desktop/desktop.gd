@@ -848,6 +848,9 @@ func _advance_workday() -> void:
 
 
 func _show_ending() -> void:
+	if Game.chapter() == 8:
+		_show_chapter8_ending()
+		return
 	if Game.chapter() == 7:
 		_show_chapter7_ending()
 		return
@@ -1071,6 +1074,69 @@ func _show_chapter6_ending() -> void:
 	_add_continue_button(v, Game.L("챕터 7 시작하기  →", "Start Chapter 7  →"))
 	if not Story.can_continue_chapter():
 		# No later chapter yet: the story so far closes with the (provisional) composed ending.
+		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+		epilogue.name = "EpilogueButton"
+		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		epilogue.custom_minimum_size = Vector2(240, 40)
+		epilogue.pressed.connect(show_epilogue)
+		v.add_child(epilogue)
+
+
+## Chapter 8's last scene: the green badge, and beside it what the badge doesn't explain.
+func _show_chapter8_ending() -> void:
+	UITheme.clear(_overlay)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var v := UITheme.vbox(12)
+	center.add_child(v)
+	var Whose := preload("res://scripts/story/missions/c08_07_whose_time.gd")
+	var flags: Dictionary = Game.state["flags"]
+	var tools: Dictionary = flags.get("c08_tools", {})
+	var pilot: Dictionary = flags.get("c08_pilot", {})
+	var grade: String = Story.evidence.grade("automation_report")
+	for line in [
+		UITheme.label("CHAPTER 8  —  " + Game.L("초록색으로 가득한 대시보드", "A DASHBOARD FULL OF GREEN"), 13, UITheme.ACCENT),
+		UITheme.bold(Game.L("✓  PR 작성 %d분 · CI 3/3 초록", "✓  PRs written in %d min · CI 3/3 green") % Whose.written_minutes(), 24),
+		UITheme.label(Game.L("배지가 설명하지 않는 것", "What the badge doesn't explain"), 15, UITheme.TEXT2),
+	]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(line)
+	var list := UITheme.vbox(6)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(list)
+	var items: Array = [Game.L("· 사람 검토 %s (22일 차 실측)", "· Human review %s (measured on day 22)") % Game.tx(Whose.duration_text(Whose.review_seconds()))]
+	if pilot.get("caught", false):
+		items.append(Game.L("· 주문 시각의 시간대 가정은 리뷰에서 사람이 짚었다", "· A human flagged the order-time zone assumption in review"))
+	else:
+		items.append(Game.L("· 주문 시각의 시간대 가정은 사람이 쓴 계약 테스트가 잡았다", "· A human-written contract test caught the order-time zone assumption"))
+	items.append(Game.L("· 다른 판매자의 공지가 보인 이틀: 조사, 한 곳 재개, 고객 공지", "· Two days of another seller's notice: scoping, one shop restored, a customer notice"))
+	if tools.get("tests", "") == "limit":
+		items.append(Game.L("· AI 테스트는 사람이 쓴 계약 테스트와 함께일 때만 병합", "· AI tests merge only alongside a human-written contract test"))
+	if tools.get("tenancy", "") != "":
+		items.append(Game.L("· 판매자 데이터: 나경의 검토 · 확실/아마/모름", "· Seller data: Nakyung reviews · sure / maybe / unknown") if tools["tenancy"] == "limit"
+			else Game.L("· 판매자 데이터: AI 도구 중단", "· Seller data: AI tools stopped"))
+	for text in items:
+		list.add_child(UITheme.label(text, 14, UITheme.TEXT))
+	var shown := Game.L("이 목록은 경영진 대시보드 배지 옆에 링크로 붙었다", "This list is linked next to the badge on the leadership dashboard") if grade in ["qualified", "measured"] 		else Game.L("이 목록은 아직 당신 메모장에만 있다", "So far this list lives only in your notes")
+	var shown_label := UITheme.label(shown, 13, UITheme.OK if grade in ["qualified", "measured"] else UITheme.MUTED)
+	shown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(shown_label)
+	var evidence_label := UITheme.label(Game.L("자동화 보고 기록: ", "Automation report: ") + Game.tx(preload("res://scripts/story/evidence.gd").KEYS["automation_report"]["labels"].get(grade, {"ko": "-", "en": "-"})), 14, UITheme.TEXT2)
+	evidence_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(evidence_label)
+	var back := UITheme.button(Game.L("파일과 기록 돌아보기", "Review files and records"), "primary" if not Story.can_continue_chapter() else "default")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(240, 40)
+	back.pressed.connect(func() -> void:
+		_overlay.queue_free()
+		_overlay = null
+		_day_transitioning = false
+		_end_day_btn.visible = true)
+	v.add_child(back)
+	_add_continue_button(v, Game.L("챕터 9 시작하기  →", "Start Chapter 9  →"))
+	if not Story.can_continue_chapter():
 		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
 		epilogue.name = "EpilogueButton"
 		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

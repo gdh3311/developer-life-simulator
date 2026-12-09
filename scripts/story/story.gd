@@ -64,6 +64,8 @@ const MISSIONS := [
 	preload("res://scripts/story/missions/c08_04_scope.gd"),
 	preload("res://scripts/story/missions/c08_05_restore.gd"),
 	preload("res://scripts/story/missions/c08_06_notice.gd"),
+	preload("res://scripts/story/missions/c08_07_whose_time.gd"),
+	preload("res://scripts/story/missions/c08_08_tool_policy.gd"),
 ]
 const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")
