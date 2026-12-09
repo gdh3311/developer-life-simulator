@@ -1,0 +1,12 @@
+### Sunsetting a feature · NXR-093
+A feature with no off switch first gets a config that can turn it off. The pre-order restock text config is config/restock_sms.json.
+
+mode
+- on: send to every seller (today's behavior).
+- limited: send only to sellers listed in sellers. The day of the notice is day 0. From day noticeDays on, listed sellers get nothing either.
+  Example: with noticeDays 30, messages go out through day 29 and stop on day 30.
+- off: send to no one.
+
+shouldSend(config, sellerId, daysSinceNotice) in src/preorder/restock_sms.ts follows these rules.
+The notice period can't be shorter than one pre-order cycle (up to 4 weeks). The alternative (restock email) opens the same day as the notice.
+This PR changes only this feature's code, config, and tests.

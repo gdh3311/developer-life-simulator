@@ -1,0 +1,12 @@
+### 기능 단계 종료 · NXR-093
+끄는 버튼이 없는 기능은 먼저 설정으로 끌 수 있게 만든다. 예약 상품 입고 알림 문자의 설정은 config/restock_sms.json이다.
+
+mode
+- on: 모든 판매자에게 보낸다(지금 동작).
+- limited: sellers에 적힌 판매자에게만 보낸다. 공지한 날이 0일째다. noticeDays일째가 되는 날부터는 목록의 판매자에게도 보내지 않는다.
+  예: noticeDays가 30이면 29일째까지 보내고 30일째부터 멈춘다.
+- off: 아무에게도 보내지 않는다.
+
+src/preorder/restock_sms.ts의 shouldSend(config, sellerId, daysSinceNotice)가 이 규칙을 따른다.
+공지 기간은 예약 판매 한 주기(최대 4주)보다 짧을 수 없다. 대체 경로(입고 알림 메일)는 종료 공지와 같은 날 연다.
+이번 PR은 이 기능의 코드, 설정, 테스트만 바꾼다.

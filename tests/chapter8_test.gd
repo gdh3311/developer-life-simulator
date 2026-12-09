@@ -459,7 +459,7 @@ func _m08() -> void:
 	if not await wait_until(func() -> bool: return Game.state["day_done"], "day 24 ends after the tool policy"):
 		return
 	check(Story.chapter_missions(8).size() == 8 and Story.chapter_missions(8).all(func(m) -> bool: return Story.status(m.id) == "done"), "all eight chapter 8 tasks are done")
-	check(Story.Chapters.DATA[8]["complete"] and not Story.can_continue_chapter() and _paused_days.is_empty(), "chapter 8 is complete and nothing after it is offered")
+	check(Story.Chapters.DATA[8]["complete"] and Story.can_continue_chapter() and _paused_days.is_empty(), "chapter 8 is complete and chapter 9 is offered")
 	_desktop._show_day_summary()
 	check(_desktop._chapter_done, "day 24 ends the chapter")
 	_desktop._on_next_day()
@@ -470,7 +470,8 @@ func _m08() -> void:
 	check(all_text.contains(Game.L("배지가 설명하지 않는 것", "What the badge doesn't explain")), "the chapter 8 ending lists what the badge doesn't explain")
 	check(all_text.contains(Game.L("계약 테스트가 잡았다", "contract test caught")) == (_profile == "recover"), "the ending says who caught the time zone assumption")
 	check(all_text.contains(Game.L("배지 옆에 링크로 붙었다", "linked next to the badge")), "a qualified or measured report is linked next to the badge")
-	check(_desktop._overlay.find_child("EpilogueButton", true, false) != null, "the chapter 8 ending offers the ending so far")
+	var next: Array = _desktop._overlay.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.contains("9"))
+	check(next.size() == 1 and _desktop._overlay.find_child("EpilogueButton", true, false) == null, "the chapter 8 ending offers chapter 9")
 
 
 func finish() -> void:

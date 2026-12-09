@@ -4,10 +4,12 @@ extends ScrollContainer
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Icon := preload("res://scripts/ui/icon.gd")
 const DeskItems := preload("res://scripts/room/desk_items.gd")
+const OrgBoard := preload("res://scripts/apps/org_board.gd")
 
 var _root: VBoxContainer
 var _desk_section: Control
 var _confirm := false
+var _board_open := false
 
 
 func _ready() -> void:
@@ -26,9 +28,39 @@ func _ready() -> void:
 	_render()
 
 
+## Chapter 9's ownership board opens inside the Dashboard (target "org").
+static func board_available() -> bool:
+	return Story.status("c09_01") in ["active", "done"]
+
+
+func open_board(target: String) -> void:
+	if target != "org" or not board_available():
+		return
+	_board_open = true
+	_render()
+	scroll_vertical = 0
+
+
+func board() -> Node:
+	return _root.get_child(0) if _board_open and _root.get_child_count() > 0 else null
+
+
 func _render() -> void:
 	UITheme.clear(_root)
+	if _board_open:
+		var view := OrgBoard.new()
+		view.back_requested.connect(func() -> void:
+			_board_open = false
+			_render())
+		_root.add_child(view)
+		return
 	_render_now()
+	if board_available():
+		var org := UITheme.button(Game.L("조직도 · 소유권 보드", "Org chart · Ownership board"), "primary" if Story.active != null and Story.active.id in ["c09_01", "c09_02"] else "default")
+		org.name = "OpenOrgBoard"
+		org.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		org.pressed.connect(open_board.bind("org"))
+		_root.add_child(org)
 	# Profile
 	var prof := UITheme.card_info(16, 12)
 	var pr := UITheme.hbox(14)
