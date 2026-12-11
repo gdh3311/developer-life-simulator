@@ -10,7 +10,7 @@ const DATA := {
 	6: {"title": {"ko": "같은 업계 다른 책상", "en": "Same industry, different desk"}, "period": {"ko": "열한 번째 달", "en": "Month eleven"}, "first_day": 17, "last_day": 18, "planned": 6, "complete": true},
 	7: {"title": {"ko": "누군가의 첫 PR", "en": "Someone's first PR"}, "period": {"ko": "열여섯 번째 달", "en": "Month sixteen"}, "first_day": 19, "last_day": 21, "planned": 8, "complete": true},
 	8: {"title": {"ko": "초록색으로 가득한 대시보드", "en": "A dashboard full of green"}, "period": {"ko": "열여덟 번째 달", "en": "Month eighteen"}, "first_day": 22, "last_day": 24, "planned": 8, "complete": true},
-	9: {"title": {"ko": "이름이 바뀐 팀", "en": "The team with a new name"}, "period": {"ko": "스물다섯 번째 달", "en": "Month twenty-five"}, "first_day": 25, "last_day": 25, "planned": 8, "complete": false},
+	9: {"title": {"ko": "이름이 바뀐 팀", "en": "The team with a new name"}, "period": {"ko": "스물다섯 번째 달", "en": "Month twenty-five"}, "first_day": 25, "last_day": 26, "planned": 8, "complete": false},
 }
 
 

@@ -115,8 +115,8 @@ func _run() -> void:
 	_ide.visible = false
 	await command('git config user.name "Chapter Nine"')
 	await command("git config user.email nine@example.invalid")
-	if await _into_chapter9() and await _m01() and await _m02():
-		await _m03()
+	if await _into_chapter9() and await _m01() and await _m02() and await _m03() and await _m04() and await _m05():
+		await _m06()
 	finish()
 
 
@@ -140,6 +140,10 @@ func _into_chapter9() -> bool:
 	flags["c08_report"] = {"headline": "written" if recovering else "with_review", "appendix": "none" if recovering else "limits",
 		"grade": "inflated" if recovering else "measured", "review_seconds": 1320}
 	flags["c08_tools"] = {"converters": "allow", "tests": "limit", "tenancy": "limit"}
+	if recovering:
+		flags["daniel_tired"] = true
+	else:
+		Game.state["rel"]["daniel"]["close"] = 50
 	Game._save()
 	_desktop = Desktop.new()
 	_desktop.theme = UITheme.build()
@@ -147,6 +151,8 @@ func _into_chapter9() -> bool:
 	add_child(_desktop)
 	_desktop._boot.visible = false
 	await Story.resume()
+	# Alerts all land on one person before the reorg: start from concentrated (after old saves' backfill).
+	Story.evidence.set_grade("shared_ownership", "concentrated", "c05_05")
 	check(Story.can_continue_chapter(), "a finished chapter 8 can continue into chapter 9")
 	_desktop._chapter_done = true
 	_desktop._show_day_summary()
@@ -252,7 +258,7 @@ func _config(sellers: Array, days: int) -> String:
 	return JSON.stringify({"mode": "limited", "sellers": sellers, "noticeDays": days}, "  ") + "\n"
 
 
-func _m03() -> void:
+func _m03() -> bool:
 	var recovering := _profile == "recover"
 	_desktop.open_resource("docs", "")
 	var form: Dictionary = {}
@@ -279,10 +285,10 @@ func _m03() -> void:
 	check(Story.active.is_done("tests"), "M03: local tests pass (the public test only covers 'on')")
 	var pr := await _ship("feat/restock-off-switch", "feat(preorder): restock texts get an off switch")
 	if pr.is_empty():
-		return
+		return false
 	if recovering:
 		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "fail", "M03: hidden CI catches the version that never ends"):
-			return
+			return false
 		await edit(SOURCE, FIXED)
 		await edit(CONFIG, _config(["mosaic"], 28))
 		await command("git add .")
@@ -290,20 +296,177 @@ func _m03() -> void:
 		await command("git push")
 		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "pass" and pr["review"]["state"] == "changes",
 			"M03: green CI, but Daniel returns a config that doesn't match Docs (28 days)", 90.0):
-			return
+			return false
 		await edit(CONFIG, _config(["mosaic"], 30))
 		await command("git add .")
 		await command('git commit -m "fix: match the 30-day notice"')
 		await command("git push")
 	if not await wait_until(func() -> bool: return pr["state"] == "merged", "M03: Daniel merges the off switch", 90.0):
-		return
+		return false
 	if not await wait_until(func() -> bool: return Story.status("c09_03") == "done" and Game.state["day_done"], "day 25 ends after the sunset ships"):
-		return
+		return false
 	check(Game.state["flags"].get("c09_sunset", {}).get("notice_days", 0) == 30, "M03: the sunset plan is recorded")
 	check(Org.state()["plan"]["preorder_sms"]["level"] == "shrink", "M03: the table now shows the texts shrinking")
-	check(_paused_days.size() == 1 and _paused_days[0] == 25, "day 25 ends on the content pause (chapter 9 continues on day 26)")
+	check(_paused_days.is_empty(), "day 25 ends without a content pause")
 	Game._save()
 	check(Game.load_game(), "the day 25 save loads")
+	await Story.resume()
+	_desktop._show_day_summary()
+	check(not _desktop._content_done and not _desktop._chapter_done, "day 25 resumes with a normal next workday")
+	_desktop._on_next_day()
+	return await wait_until(func() -> bool: return active("c09_04"), "M04 begins on day 26 from the normal desk transition")
+
+
+func _answer_for(key: String) -> String:
+	match key:
+		"c09_daniel_talk": return "hold" if _profile == "recover" else "sort"
+		"c09_daniel_talk2": return "respect"
+	return ""
+
+
+func _process(_delta: float) -> void:
+	for message in Game.state["chat"].duplicate():
+		if message["answered"] == "" and not message["choices"].is_empty():
+			var answer := _answer_for(String(message["key"]))
+			if answer != "":
+				Game.answer(int(message["id"]), answer)
+				return
+
+
+func _m04() -> bool:
+	var recovering := _profile == "recover"
+	if not await wait_until(func() -> bool: return Story.active.is_done("talk"), "M04: the talk with Daniel reaches a decision"):
+		return false
+	var daniel: Dictionary = Game.state["flags"].get("c09_daniel", {})
+	check(daniel.get("path", "") == ("rest" if recovering else "specialist"), "M04: Daniel's path follows what piled up (%s)" % daniel.get("path", ""))
+	if recovering:
+		check(Game.state["chat"].any(func(m: Dictionary) -> bool: return m["key"] == "c09_daniel_talk2"), "M04: asking Daniel to stay only makes the talk heavier, then asks again")
+		check(Story.active.submit_form("daniel_handoff", {"review": "jiwoo", "knowledge": "ask_later"}).size() == 2,
+			"M04: handing reviews to Jiwoo and 'ask Daniel later' are both returned")
+	check(Story.active.submit_form("daniel_handoff", {"review": "player", "knowledge": "wiki"}).is_empty(), "M04: the agreed handoff is accepted")
+	check(Game.state["flags"]["c09_daniel"].get("review") == "player", "M04: payment reviews move to the player")
+	return await wait_until(func() -> bool: return active("c09_05"), "M05 starts after the handoff", 90.0)
+
+
+func _access(leaving: String, token := "platform-bot", approvers := ["player"]) -> String:
+	return JSON.stringify({"deployApprovers": approvers,
+		"oncall": {"payments": "player" if leaving == "daniel" else "daniel", "platform": "mina", "storefront": "jiwoo"},
+		"repoAdmins": ["alex", "player"], "deployToken": {"owner": token, "issuedAt": "2027-02-15"}}, "  ") + "\n"
+
+
+func _m05() -> bool:
+	var recovering := _profile == "recover"
+	var leaving := "daniel" if recovering else "sophie"
+	check(preload("res://scripts/story/missions/c09_05_last_day.gd").leaving() == leaving, "M05: %s is the one leaving" % leaving)
+	if recovering:
+		check(Story.active.submit_form("offboarding", {"records": "dm", "access": "month", "token": "later"}).size() == 3,
+			"M05: DMs, a month of leftover access and a later token change are returned")
+	var records := "doc" if recovering else "rehearse"
+	check(Story.active.submit_form("offboarding", {"records": records, "access": "today", "token": "rotate"}).is_empty(), "M05: the checklist is accepted")
+	check(Story.evidence.grade("handoff_quality") == ("documented" if recovering else "rehearsed"), "M05: handoff_quality reflects whether the doc was rehearsed")
+	await command("git switch main")
+	await command("git pull")
+	check(FileAccess.file_exists(Workspace.resolve("config/access.json")), "M05: the access config arrives on main")
+	await command("git switch -c chore/last-day-access")
+	await edit("config/access.json", _access(leaving, "player") if recovering else _access(leaving))
+	await command("npm test")
+	check(Story.active.is_done("tests"), "M05: the shape check passes locally")
+	var pr := await _ship("chore/last-day-access", "chore(access): last day cleanup")
+	if pr.is_empty():
+		return false
+	if recovering:
+		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "fail", "M05: hidden CI refuses taking the token over personally"):
+			return false
+		await edit("config/access.json", _access(leaving, "platform-bot", ["mina"]))
+		await command("git add .")
+		await command('git commit -m "fix: token to the service account"')
+		await command("git push")
+		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "pass" and pr["review"]["state"] == "changes",
+			"M05: green CI, but Nakyung keeps the player as deploy approver", 90.0):
+			return false
+		await edit("config/access.json", _access(leaving))
+		await command("git add .")
+		await command('git commit -m "fix: keep my deploy approval"')
+		await command("git push")
+	if not await wait_until(func() -> bool: return pr["state"] == "merged", "M05: Nakyung merges the access cleanup", 90.0):
+		return false
+	return await wait_until(func() -> bool: return active("c09_06"), "M06 starts after the last day", 90.0)
+
+
+const ROUTER_FIXED := """export type Alert = { service: string; key: string; at: number };
+export type Page = { to: string; alert: Alert };
+
+export function route(alerts: Alert[], owners: Record<string, string>, fallback: string): Page[] {
+  const lastPage = new Map<string, number>();
+  const pages: Page[] = [];
+  for (const alert of alerts) {
+    const id = alert.service + '|' + alert.key;
+    const prev = lastPage.get(id);
+    if (prev !== undefined && alert.at - prev < 10) continue;
+    lastPage.set(id, alert.at);
+    pages.push({ to: owners[alert.service] ?? fallback, alert });
+  }
+  return pages;
+}
+"""
+const ROUTER_NAIVE := """export type Alert = { service: string; key: string; at: number };
+export type Page = { to: string; alert: Alert };
+
+export function route(alerts: Alert[], owners: Record<string, string>, fallback: string): Page[] {
+  const last = new Map<string, number>();
+  const pages: Page[] = [];
+  for (const alert of alerts) {
+    const id = alert.service + '|' + alert.key;
+    const prev = last.get(id);
+    last.set(id, alert.at);
+    if (prev !== undefined && alert.at - prev < 10) continue;
+    pages.push({ to: owners[alert.service] ?? fallback, alert });
+  }
+  return pages;
+}
+"""
+const ROUTER_MY_TEST := """import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { route } from '../src/ops/alert_router.ts';
+
+test('pages the owner, then every 10 minutes during a storm', () => {
+  const storm = [0, 4, 8, 12].map((at) => ({ service: 'payments', key: 'timeout', at }));
+  const pages = route(storm, { payments: 'jiwoo' }, 'platform-oncall');
+  assert.deepEqual(pages.map((p) => [p.to, p.alert.at]), [['jiwoo', 0], ['jiwoo', 12]]);
+});
+"""
+
+
+func _m06() -> void:
+	var recovering := _profile == "recover"
+	await command("git switch main")
+	await command("git pull")
+	check(FileAccess.file_exists(Workspace.resolve("src/ops/alert_router.ts")), "M06: the alert router arrives on main")
+	await command("git switch -c fix/route-to-owners")
+	await edit("src/ops/alert_router.ts", ROUTER_NAIVE if recovering else ROUTER_FIXED)
+	if not recovering:
+		await edit("tests/router_owner.test.ts", ROUTER_MY_TEST)
+	await command("npm test")
+	check(Story.active.is_done("tests"), "M06: local tests pass")
+	var pr := await _ship("fix/route-to-owners", "fix(ops): page owners, not one phone")
+	if pr.is_empty():
+		return
+	if recovering:
+		if not await wait_until(func() -> bool: return pr["ci"]["state"] == "fail", "M06: hidden CI catches a window that silences a continuing incident"):
+			return
+		await edit("src/ops/alert_router.ts", ROUTER_FIXED)
+		await command("git add .")
+		await command('git commit -m "fix: measure from the last page"')
+		await command("git push")
+	if not await wait_until(func() -> bool: return pr["state"] == "merged", "M06: the router merges", 90.0):
+		return
+	if not await wait_until(func() -> bool: return Story.status("c09_06") == "done" and Game.state["day_done"], "day 26 ends after the router ships", 90.0):
+		return
+	check(Story.evidence.grade("shared_ownership") == ("assigned" if recovering else "verified"),
+		"M06: shared_ownership is %s (own test %s the old router)" % ["assigned" if recovering else "verified", "doesn't guard" if recovering else "fails on"])
+	check(_paused_days.size() == 1 and _paused_days[0] == 26, "day 26 ends on the content pause (chapter 9 continues on day 27)")
+	Game._save()
+	check(Game.load_game(), "the day 26 save loads")
 	await Story.resume()
 	var board := _board()
 	check(board != null and board.mode() == "record", "the board keeps the plan as a record")

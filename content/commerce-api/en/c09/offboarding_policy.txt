@@ -1,0 +1,8 @@
+### Someone's last day · NXR-095
+Access never passes from person to person. Remove the person from each role and give the role to someone who stays.
+config/access.json
+- deployApprovers: who approves deploys. Remove the person leaving. At least one.
+- oncall: payments, platform and storefront on-call. Someone who stays replaces the person leaving.
+- repoAdmins: repository admins. Remove the person leaving; keep at least two.
+- deployToken: the deploy token one person held. Don't hand it to another person. Set owner to platform-bot and write the reissue date in issuedAt.
+config/offboarding.json names the person leaving and the old token's issue date. This PR changes only access.json.

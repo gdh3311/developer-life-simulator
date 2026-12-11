@@ -1,0 +1,8 @@
+### 떠나는 사람의 마지막 날 · NXR-095
+권한은 사람에게서 사람으로 넘기지 않는다. 역할에서 빼고, 남은 사람에게 역할을 준다.
+config/access.json
+- deployApprovers: 배포 승인자. 떠나는 사람을 뺀다. 한 명 이상.
+- oncall: payments, platform, storefront 당번. 떠나는 사람 대신 남은 사람.
+- repoAdmins: 저장소 관리자. 떠나는 사람을 빼고 두 명 이상.
+- deployToken: 개인이 들고 있던 배포 토큰. 사람에게 넘기지 않는다. owner를 platform-bot으로 바꾸고 새로 발급한 날짜를 issuedAt에 적는다.
+config/offboarding.json에 떠나는 사람과 기존 토큰 발급일이 있다. 이번 PR은 access.json만 바꾼다.

@@ -167,8 +167,9 @@ func load_tests(folder: String) -> Dictionary:
 func probe_tests(swap: Dictionary, drop: Array) -> Dictionary:
 	var dst := ProjectSettings.globalize_path("user://probe").path_join(id)
 	_rm_tree(dst)
-	for sub in ["src", "tests"]:
-		_copy_tree(Workspace.resolve(sub), dst.path_join(sub))
+	for sub in ["src", "tests", "config"]:
+		if DirAccess.dir_exists_absolute(Workspace.resolve(sub)):
+			_copy_tree(Workspace.resolve(sub), dst.path_join(sub))
 	for rel in swap:
 		var f := FileAccess.open(dst.path_join(rel), FileAccess.WRITE)
 		if f != null:

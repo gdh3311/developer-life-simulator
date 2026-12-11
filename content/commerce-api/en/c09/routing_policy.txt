@@ -1,0 +1,10 @@
+### Alert routing · NXR-096
+Before the reorg, every operations alert went to one person's phone. Last Monday it rang 41 times.
+
+route(alerts, owners, fallback) in src/ops/alert_router.ts
+- An alert goes to owners[service]. A service with no owner goes to fallback (the team on-call channel).
+- The same alert (same service and key) isn't paged again within 10 minutes of the last time it paged someone.
+- Measure from the last page, not the last alert. Measured from the last alert, an incident that fires every 4 minutes never pages again.
+- At 10 minutes it pages again. Example: alerts at 0, 4, 8 and 12 minutes page at 0 and 12.
+- A different service or key pages separately.
+The owner table follows the people chosen in 'The table that says we can't do it all' (NXR-092).

@@ -123,6 +123,8 @@ const SOURCES := {
 	"c08_04": {"ko": "어디까지 보였나요", "en": "How far did it show?"},
 	"c08_07": {"ko": "줄어든 시간은 누구의 시간", "en": "Whose time did it save?"},
 	"c09_02": {"ko": "다 할 수 없다는 표", "en": "The table that says we can't do it all"},
+	"c09_05": {"ko": "마지막 근무일", "en": "The last working day"},
+	"c09_06": {"ko": "남은 사람의 월요일", "en": "Monday for the people who stayed"},
 	"jw_shipping": {"ko": "지우의 배송비 PR", "en": "Jiwoo's shipping fee PR"},
 	"jw_boxes": {"ko": "지우의 상자 수 PR", "en": "Jiwoo's box count PR"},
 }

@@ -43,13 +43,13 @@ static func beta_record() -> bool:
 func _form() -> Dictionary:
 	var mosaic := t("모자이크 마켓 · 월 310건", "Mosaic Market · 310 a month")
 	if beta_record():
-		mosaic = t("모자이크 마켓 · 월 310건 · 3장 베타 기록: 해외(UTC+7) 판매자 41곳이 마감 알림 대신 이 문자로 입고를 확인",
-			"Mosaic Market · 310 a month · Ch. 3 beta record: 41 overseas (UTC+7) sellers rely on these texts for restocks")
+		mosaic = t("모자이크 마켓 · 월 310건 · 예약 판매 베타 기록: 해외(UTC+7) 판매자 41곳이 마감 알림 대신 이 문자로 입고를 확인",
+			"Mosaic Market · 310 a month · Pre-order beta record: 41 overseas (UTC+7) sellers rely on these texts for restocks")
 	var intro := t("입고 알림 문자는 월 324건, 판매자 세 곳이 씁니다. 예약 판매 한 주기는 최대 4주예요. 끄는 설정이 아직 없어요.",
 		"The restock texts send 324 a month across three sellers. A pre-order cycle runs up to 4 weeks. There is no off switch yet.")
 	if beta_record():
-		intro = t("입고 알림 문자는 월 324건, 판매자 세 곳이 씁니다. 3장 베타 기록에 모자이크 해외 판매자들이 남아 있어요. 예약 판매 한 주기는 최대 4주예요.",
-			"The restock texts send 324 a month across three sellers. Chapter 3's beta record names Mosaic's overseas sellers. A pre-order cycle runs up to 4 weeks.")
+		intro = t("입고 알림 문자는 월 324건, 판매자 세 곳이 씁니다. 예약 판매 베타 기록에 모자이크 해외 판매자들이 남아 있어요. 예약 판매 한 주기는 최대 4주예요.",
+			"The restock texts send 324 a month across three sellers. The pre-order beta record names Mosaic's overseas sellers. A pre-order cycle runs up to 4 weeks.")
 	return {
 		"title": t("입고 알림 문자 종료 계획", "Restock text sunset plan"),
 		"intro": intro,
@@ -98,8 +98,8 @@ func begin() -> void:
 			say("alex", t("표에선 입고 알림을 유지로 뒀는데, 사용량을 보니 거의 한 곳이에요. 유지하든 줄이든 끌 수 있는 방법은 있어야 해요.",
 				"The table keeps the restock texts, but almost all usage is one seller. Keep or shrink, we need a way to turn it off."))
 		else:
-			say("alex", t("입고 알림 문자를 줄이기로 했죠. 문제는 이게 끄는 버튼이 없는 기능이라는 거예요. 3장 때 급하게 붙였거든요.",
-				"We decided to shrink the restock texts. Trouble is, it has no off switch. It was bolted on in a hurry back in chapter 3."))
+			say("alex", t("입고 알림 문자를 줄이기로 했죠. 문제는 이게 끄는 버튼이 없는 기능이라는 거예요. 예약 판매 처음 낼 때 급하게 붙였거든요.",
+				"We decided to shrink the restock texts. Trouble is, it has no off switch. It was bolted on in a hurry when pre-orders first launched."))
 		say("daniel", t("코드는 main에 한 파일로 모아 뒀어요. 누가 실제로 쓰는지 먼저 Docs에 정리하고, 설정으로 끌 수 있게 만들어요.",
 			"I gathered the code into one file on main. First note in Docs who actually uses it, then make it switchable by config."),
 			{"link": {"app": "wiki", "target": "sunset", "label": t("기능 단계 종료 규칙 보기", "Read the sunset rules")}})

@@ -69,6 +69,9 @@ const MISSIONS := [
 	preload("res://scripts/story/missions/c09_01_new_chart.gd"),
 	preload("res://scripts/story/missions/c09_02_cannot_do_all.gd"),
 	preload("res://scripts/story/missions/c09_03_no_off_switch.gd"),
+	preload("res://scripts/story/missions/c09_04_daniel_next.gd"),
+	preload("res://scripts/story/missions/c09_05_last_day.gd"),
+	preload("res://scripts/story/missions/c09_06_monday.gd"),
 ]
 const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")

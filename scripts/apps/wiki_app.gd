@@ -28,6 +28,8 @@ const PAGES := [
 	["legacy_export", {"ko": "레거시 내보내기 형식", "en": "Legacy export format"}],
 	["tenancy", {"ko": "판매자 데이터 분리", "en": "Seller data separation"}],
 	["sunset", {"ko": "기능 단계 종료", "en": "Sunsetting a feature"}],
+	["offboarding", {"ko": "떠나는 사람의 마지막 날", "en": "Someone's last day"}],
+	["routing", {"ko": "알림 라우팅", "en": "Alert routing"}],
 ]
 
 var _page := "overview"
@@ -142,6 +144,10 @@ func _content(id: String) -> String:
 			return _h(Game.L("판매자 데이터 분리", "Seller data separation")) + Workspace.content("c08/tenancy_policy.txt")
 		"sunset":
 			return _h(Game.L("기능 단계 종료", "Sunsetting a feature")) + Workspace.content("c09/sunset_policy.txt")
+		"offboarding":
+			return _h(Game.L("떠나는 사람의 마지막 날", "Someone's last day")) + Workspace.content("c09/offboarding_policy.txt")
+		"routing":
+			return _h(Game.L("알림 라우팅", "Alert routing")) + Workspace.content("c09/routing_policy.txt")
 		"legacy17":
 			var extra := ""
 			if Game.state["flags"].get("l17_pattern", false):
