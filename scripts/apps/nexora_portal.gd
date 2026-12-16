@@ -3,6 +3,7 @@ extends VBoxContainer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Art := preload("res://scripts/ui/illustrations.gd")
+const ProfilePreview := preload("res://scripts/apps/profile_preview_view.gd")
 var BLUE: Color:
 	get:
 		return UITheme.tint(Color("a9beff"))
@@ -11,6 +12,7 @@ const SECTIONS := {
 	"start": {"ko": "첫 출근", "en": "First day"},
 	"commerce": {"ko": "Commerce Cloud", "en": "Commerce Cloud"},
 	"customers": {"ko": "고객 이야기", "en": "Customers"},
+	"profile": {"ko": "프로필 검수", "en": "Profile QA"},
 	"team": {"ko": "팀 디렉터리", "en": "Team"},
 }
 
@@ -40,6 +42,10 @@ func _ready() -> void:
 			_commerce()
 		"customers":
 			_customers()
+		"profile":
+			var preview := ProfilePreview.new()
+			preview.desktop = desktop
+			add_child(preview)
 		"team":
 			_team()
 		_:
@@ -105,6 +111,7 @@ func _first_day() -> void:
 		Game.L("손님이 주문을 누르면 상점은 포장할 상품과 결제 상태를 알아야 합니다. NEXORA는 상점이 이 일을 자기 쇼핑몰에서 할 수 있도록 공통 서버를 제공합니다. 달빛상점처럼 작은 팀도 이 서버를 사용합니다.",
 			"When someone places an order, the shop needs to know what to pack and whether the payment went through. NEXORA provides the shared service behind those steps for shops like Moonlight."))
 	_button(product, Game.L("Commerce Cloud 둘러보기", "Explore Commerce Cloud"), navigate.bind("portal/commerce"))
+	_button(product, Game.L("손님이 보는 화면 체험", "Try the shopper view"), navigate.bind("portal/profile"))
 	var work := _surface(Game.L("오늘 내가 하는 일", "What you're doing today"),
 		Game.L("오늘의 첫 PR은 README 한 줄을 고치는 일입니다. 앞으로 로그인 버그나 결제 장애를 맡을 때도 같은 저장소에서 브랜치를 열고, 변경을 확인하고, 리뷰를 받습니다.",
 			"Your first PR edits one line of the README. When you're debugging sign-in or investigating a payment incident later, you'll branch, inspect changes, and request review in this same repository."))
@@ -121,6 +128,7 @@ func _commerce() -> void:
 		Game.L("손님은 주문 전에 계정으로 로그인하고, 점주는 판매자 계정으로 주문 목록을 확인합니다. 인증이 실패하면 주문 페이지까지 갈 수 없습니다.",
 			"Shoppers sign in before ordering and shop owners sign in to view their order list. When authentication fails, the order screen is out of reach."))
 	_button(auth, "src/auth/login.ts", _app.bind("ide", "src/auth/login.ts"))
+	_button(auth, Game.L("로그인한 손님의 프로필 보기", "Preview a signed-in shopper's profile"), navigate.bind("portal/profile"))
 	var orders := _surface(Game.L("주문 · 무엇을 포장하나요?", "Orders · What gets packed?"),
 		Game.L("상품과 수량이 주문으로 기록됩니다. 점주는 이 목록을 보고 재고를 빼고 포장을 시작합니다. 손님 화면과 점주 화면에서 같은 주문을 가리키는 게 중요합니다.",
 			"Items and quantities become an order. The shop owner uses that list to allocate stock and start packing. The customer and the shop need to be looking at the same order."))

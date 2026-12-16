@@ -49,7 +49,7 @@ static func available() -> bool:
 static func simulate(plan: Dictionary) -> Dictionary:
 	if not available():
 		return {"errors": ["missing code"]}
-	var dir := ProjectSettings.globalize_path("user://sandbox/campaign_rush")
+	var dir := Workspace.root.path_join("campaign_rush")
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))

@@ -17,7 +17,7 @@ func _ready() -> void:
 	var left := UITheme.panel(UITheme.BG0, 0, 8, Color(0, 0, 0, 0))
 	left.custom_minimum_size.x = 200
 	_list = UITheme.vbox(2)
-	left.add_child(_list)
+	left.add_child(UITheme.scroll(_list))
 	add_child(left)
 
 	var right := UITheme.vbox(0)
@@ -57,6 +57,11 @@ func _channels() -> Array:
 		people.insert(4, "yuri")
 	if Game.chapter() >= 3:
 		people.insert(5, "taeseok")
+	for message in Game.state["chat"]:
+		var channel: String = message["channel"]
+		var npc := channel.trim_prefix("dm:")
+		if channel.begins_with("dm:") and Game.NPCS.has(npc) and npc not in people:
+			people.append(npc)
 	for npc in people:
 		result.append(["dm:" + npc, Game.npc_name(npc)])
 	return result
@@ -72,6 +77,10 @@ func open_channel(id: String) -> void:
 func _render() -> void:
 	UITheme.clear(_list)
 	_list.add_child(UITheme.label(Game.L("  채널", "  Channels"), 11, UITheme.MUTED))
+	var pending := {}
+	for message in Game.state["chat"]:
+		if not message["choices"].is_empty() and message["answered"] == "":
+			pending[message["channel"]] = true
 	for ch in _channels():
 		var id: String = ch[0]
 		var b := Button.new()
@@ -83,6 +92,8 @@ func _render() -> void:
 		b.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.05), 6, Color(0, 0, 0, 0), 6))
 		var unread := int(Game.state["unread"].get(id, 0))
 		b.text = "%s%s" % [ch[1], ("   (%d)" % unread) if unread > 0 and id != _channel else ""]
+		if pending.has(id):
+			b.text += Game.L(" · 답장", " · Reply")
 		b.add_theme_color_override("font_color", UITheme.TEXT if unread > 0 or id == _channel else UITheme.TEXT2)
 		b.pressed.connect(open_channel.bind(id))
 		_list.add_child(b)
@@ -115,19 +126,24 @@ func _render_header() -> void:
 	var npc := _channel.substr(3)
 	var row := UITheme.hbox(10)
 	row.add_child(UITheme.avatar(npc, 36))
-	var v := UITheme.vbox(0)
-	v.add_child(UITheme.bold(Game.npc_name(npc), 15))
+	var v := UITheme.vbox(1)
+	var name_row := UITheme.hbox(6)
+	name_row.add_child(UITheme.bold(Game.npc_name(npc), 15))
+	name_row.add_child(UITheme.label("●", 9, UITheme.OK))
+	v.add_child(name_row)
 	v.add_child(UITheme.label(Game.npc_role(npc), 12, UITheme.MUTED))
 	row.add_child(v)
 	row.add_child(UITheme.spacer())
 	if Game.state["rel"].has(npc):
 		var grid := GridContainer.new()
-		grid.columns = 4
-		grid.add_theme_constant_override("h_separation", 8)
-		grid.add_theme_constant_override("v_separation", 2)
+		grid.columns = 6
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 4)
 		for key in Game.REL_KEYS:
+			var val := Game.rel(npc, key)
 			grid.add_child(UITheme.label(Game.rel_label(key), 10, UITheme.MUTED))
-			grid.add_child(UITheme.bar(Game.rel(npc, key), Game.npc_color(npc), 60))
+			grid.add_child(UITheme.bar(val, Game.npc_color(npc), 56, 6))
+			grid.add_child(UITheme.label(str(val), 10, UITheme.TEXT2, true))
 		row.add_child(grid)
 	_header.add_child(row)
 
@@ -148,7 +164,11 @@ func _message(m: Dictionary) -> Control:
 		head.add_child(UITheme.label(m["time"], 11, UITheme.MUTED))
 		col.add_child(head)
 	var bubble := PanelContainer.new()
-	bubble.add_theme_stylebox_override("panel", UITheme.box(UITheme.ACCENT_SOFT if mine else UITheme.BG3, 10, Color(0, 0, 0, 0), 10))
+	var bsb := UITheme.box(UITheme.ACCENT_SOFT if mine else UITheme.RAISED, 10, Color(UITheme.ACCENT, 0.25) if mine else UITheme.LINE, 10)
+	bsb.shadow_size = 2
+	bsb.shadow_offset = Vector2(0, 1)
+	bsb.shadow_color = Color(0.09, 0.10, 0.14, 0.05 if UITheme.is_light() else 0.22)
+	bubble.add_theme_stylebox_override("panel", bsb)
 	var text := UITheme.label(Game.tx(m["text"]), 14, UITheme.TEXT)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = 120 if mine else 0

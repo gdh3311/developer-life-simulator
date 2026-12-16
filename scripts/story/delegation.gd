@@ -193,13 +193,13 @@ func form_spec(req_id: String, picks := {}) -> Dictionary:
 		for p in spec["pieces"]:
 			var j := job(req_id, p["id"])
 			picks_done[p["id"]] = j.get("who", "")
-			lines.append(_status_line(p, j))
+			lines.append(status_line(p, j))
 		form["picks"] = picks_done
 		form["status_lines"] = lines
 	return form
 
 
-func _status_line(p: Dictionary, j: Dictionary) -> Dictionary:
+func status_line(p: Dictionary, j: Dictionary) -> Dictionary:
 	var who := String(j.get("who", ""))
 	var name := Game.npc_name(who)
 	match String(j.get("status", "")):

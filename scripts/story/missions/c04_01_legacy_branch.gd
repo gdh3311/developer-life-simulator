@@ -140,7 +140,7 @@ func _mutation_check() -> void:
 
 
 func _run_against(source: String) -> bool:
-	var dir := ProjectSettings.globalize_path("user://sandbox/mutation/%s" % id)
+	var dir := Workspace.root.path_join("mutation/%s" % id)
 	for sub in ["src/refunds", "tests"]:
 		DirAccess.make_dir_recursive_absolute(dir.path_join(sub))
 	for f in DirAccess.get_files_at(dir.path_join("tests")):

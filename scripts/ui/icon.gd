@@ -188,3 +188,17 @@ func _draw() -> void:
 			for i in 3:
 				draw_arc(_p(0.5, 0.8), (0.16 + i * 0.18) * s, -PI * 0.78, -PI * 0.22, 16, color, stroke * s / 24.0, true)
 			_circle(0.5, 0.8, 0.05)
+		"relay_glyph":
+			# Monochrome twin-link Relay mark for unified dock chrome
+			_line([[0.16, 0.36], [0.16, 0.26], [0.54, 0.26], [0.54, 0.64], [0.44, 0.64]])
+			_line([[0.46, 0.36], [0.84, 0.36], [0.84, 0.74], [0.46, 0.74], [0.46, 0.50]])
+			_line([[0.16, 0.36], [0.16, 0.64], [0.36, 0.64]])
+		"sun":
+			_circle(0.5, 0.5, 0.2, false)
+			for i in 8:
+				var a := TAU * i / 8.0
+				_line([[0.5 + cos(a) * 0.31, 0.5 + sin(a) * 0.31], [0.5 + cos(a) * 0.42, 0.5 + sin(a) * 0.42]], 2.0)
+		"moon":
+			var s := minf(size.x, size.y)
+			draw_arc(_p(0.52, 0.5), 0.34 * s, PI * 0.32, PI * 1.68, 24, color, stroke * s / 24.0, true)
+			draw_arc(_p(0.66, 0.42), 0.24 * s, PI * 0.55, PI * 1.45, 18, color, stroke * s / 24.0, true)

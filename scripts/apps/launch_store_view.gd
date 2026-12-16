@@ -38,7 +38,7 @@ func load_store() -> Dictionary:
 		return data
 	busy = true
 	_render()
-	var dir := ProjectSettings.globalize_path("user://sandbox/preorder_store")
+	var dir := Workspace.root.path_join("preorder_store")
 	DirAccess.make_dir_recursive_absolute(dir)
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute(dir.path_join(f))

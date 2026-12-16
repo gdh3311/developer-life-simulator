@@ -239,6 +239,21 @@ func _docs() -> void:
 	await get_tree().process_frame
 	check(docs._picks.get("delegation:c07_check", {}).get("smoke", "") == "mina", "picking in Docs records the choice and survives the live re-render")
 	await capture("delegation_form")
+	var before := Game.minutes()
+	var form: Dictionary = Story.delegation.open_forms()[0]
+	check(DocsApp.submit(form, {"smoke": "mina", "boxes": "jiwoo", "notes": "me"}).is_empty(), "submitted a mixed handoff for the waiting screen")
+	for expected in [before + 30, before + 60]:
+		var wait_button: Button
+		for button: Button in docs.find_children("*", "Button", true, false):
+			if button.text == "다음 보고까지 기다리기":
+				wait_button = button
+				break
+		check(wait_button != null, "the active handoff offers to wait for its next report")
+		if wait_button == null:
+			break
+		wait_button.pressed.emit()
+		check(Game.minutes() == expected, "waiting advances only to the next report")
+	check(Story.delegation.status("c07_check") == "open", "the failed piece reopens after the later report")
 	docs.queue_free()
 
 

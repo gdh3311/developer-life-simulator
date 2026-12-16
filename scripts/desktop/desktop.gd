@@ -32,8 +32,13 @@ var _toasts: VBoxContainer
 var event_ui: Control         # pending event card (call / desk visit / popup)
 var _pills: VBoxContainer
 var _clock: Label
+var _mission_pill: PanelContainer
+var _mission_dot: Control
 var _mission_chip: Label
 var _status_label: Label
+var _cond_fill: Panel
+var _cond_label: Label
+var _money_label: Label
 var _end_day_btn: Button
 var _guide: PanelContainer
 var _guide_body: VBoxContainer
@@ -46,6 +51,9 @@ var _open := {}
 var _dots := {}
 var _badges := {}
 var _dock_buttons := {}
+var _dock_tooltip: PanelContainer
+var _dock_tooltip_label: Label
+var _wallpaper_canvas: Control
 var _cascade := 0
 var _chapter_done := false
 var _content_done := false
@@ -82,6 +90,7 @@ func _ready() -> void:
 	Game.time_changed.connect(func(_d: int, _m: int) -> void:
 		_clock.text = Game.clock_text()
 		_wallpaper_logo.text = Game.employer_name())
+	Game.event.connect(_on_desktop_event)
 	Game.toast.connect(notify)
 	Game.relation_changed.connect(_on_relation)
 	Game.chat_added.connect(func(_m: Dictionary) -> void: _update_badges())
@@ -207,13 +216,36 @@ func close_all() -> void:
 
 ## Source shortcuts only navigate; they never execute terminal commands.
 func open_resource(app_id: String, target: String) -> void:
+	if _app(app_id).is_empty():
+		return
 	if top_window_app() != app_id:
 		open_app(app_id)
+	if app_id == "codehub" and target.begins_with("ci:"):
+		var ci = _find_method(_open[app_id], "open_ci")
+		if ci != null:
+			ci.open_ci(target.trim_prefix("ci:").to_int())
+		return
 	var method := {"wiki": "open_page", "ide": "open_file", "codehub": "open_mission_diff", "browser": "open_page", "tasks": "open_product_tab", "chat": "open_channel", "monitor": "open_archive", "dashboard": "open_board"}.get(app_id, "") as String
-	if method != "":
+	if method != "" and not target.is_empty():
 		var content := _find_method(_open[app_id], method)
 		if content != null:
-			content.call(method, Story.active.id if app_id == "codehub" and Story.active != null else target)
+			content.call(method, target)
+
+
+func next_action(m: RefCounted) -> Dictionary:
+	if m == null or not m.is_current():
+		return {}
+	var pr: Dictionary = m.pr()
+	if pr.get("state") == "open" and pr["ci"]["state"] == "fail":
+		return {"app": "codehub", "target": "ci:%d" % int(pr["id"]), "label": Game.L("실패한 CI 보기", "Open failed CI")}
+	var step: Dictionary = m.current_objective()
+	var standard := {"pr": "codehub", "ci": "codehub", "merged": "codehub", "approved": "codehub", "tests": "terminal",
+		"branch": "pork", "commit": "pork", "push": "pork", "sync": "pork"}
+	var app_id: String = step.get("app", standard.get(step.get("id"), ""))
+	var app := _app(app_id)
+	if app.is_empty():
+		return {}
+	return {"app": app_id, "target": step.get("target", ""), "label": Game.L("%s 열기", "Open %s") % app["name"]}
 
 
 func _on_window_closed(id: String) -> void:
@@ -240,10 +272,30 @@ func top_window_app() -> String:
 	return ""
 
 
+func _on_desktop_event(kind: String, _d: Dictionary) -> void:
+	if kind == "wallpaper_changed" and is_instance_valid(_wallpaper_canvas):
+		_wallpaper_canvas.queue_redraw()
+
+
 func _sync_window_focus() -> void:
+	if is_queued_for_deletion() or not is_inside_tree():
+		return
 	var front := top_window_app()
 	for window in _windows.get_children():
-		window.set_active(window.app_id == front and not window._closing and not window.is_queued_for_deletion())
+		if is_instance_valid(window) and not window.is_queued_for_deletion():
+			window.set_active(window.app_id == front and not window._closing)
+	for id in _dots:
+		if not is_instance_valid(_dots[id]):
+			continue
+		var dot: Panel = _dots[id]
+		var is_open := _open.has(id)
+		var is_front: bool = id == front and is_open
+		dot.modulate.a = 1.0 if is_open else 0.0
+		dot.custom_minimum_size = Vector2(14, 3) if is_front else Vector2(5, 3)
+		dot.add_theme_stylebox_override("panel", UITheme.box(UITheme.ACCENT if is_front else UITheme.INK3, 2))
+		if _dock_buttons.has(id) and is_instance_valid(_dock_buttons[id]):
+			var btn: Button = _dock_buttons[id]
+			btn.add_theme_stylebox_override("normal", UITheme.box(UITheme.ACCENT_SOFT if is_front else Color.TRANSPARENT, 12))
 
 
 # --- Slacking & the boss walk-by -----------------------------------------------------
@@ -383,13 +435,15 @@ func _on_relation(npc: String, key: String, delta: int) -> void:
 	var good := delta > 0
 	var pill := PanelContainer.new()
 	var c := UITheme.OK if good else UITheme.ERR
-	var sb := UITheme.box(Color(0.06, 0.07, 0.1, 0.92), 14, Color(c, 0.6), 0)
+	var sb := UITheme.box(Color(UITheme.RAISED, 0.96), 14, Color(c, 0.55), 0, 1, 0)
+	sb.shadow_size = 10
+	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.14 if UITheme.is_light() else 0.4)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
 	pill.add_theme_stylebox_override("panel", sb)
-	pill.add_child(UITheme.label("%s  ·  %s %s%d" % [Game.npc_name(npc), Game.rel_label(key), "+" if good else "", delta], 12, UITheme.shift(c, 0.2)))
+	pill.add_child(UITheme.bold("%s  ·  %s %s%d" % [Game.npc_name(npc), Game.rel_label(key), "+" if good else "", delta], 12, UITheme.tint(c)))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pills.add_child(pill)
@@ -429,16 +483,32 @@ func _update_status() -> void:
 	var c := Game.condition()
 	var col := UITheme.OK if c >= 60 else (UITheme.WARN if c >= 25 else UITheme.ERR)
 	_status_label.text = "%s %d%%   %s" % [Game.L("컨디션", "Energy"), c, Game.won(Game.money())]
-	_status_label.add_theme_color_override("font_color", UITheme.shift(col, 0.2))
+	if _cond_label != null:
+		_cond_label.text = "%d%%" % c
+		_cond_label.add_theme_color_override("font_color", UITheme.tint(col))
+	if _cond_fill != null:
+		_cond_fill.anchor_right = clampf(float(c) / 100.0, 0.04, 1.0)
+		_cond_fill.add_theme_stylebox_override("panel", UITheme.box(UITheme.tint(col) if UITheme.is_light() else col, 3))
+	if _money_label != null:
+		_money_label.text = Game.won(Game.money())
 
 
 func _on_objectives_changed() -> void:
 	var m = Story.active
 	if m == null:
-		_mission_chip.text = Game.L("오늘 업무 완료", "Done for today") if Game.state["day_done"] else Game.L("업무 없음", "No task")
+		var done_day := bool(Game.state["day_done"])
+		_mission_chip.text = Game.L("오늘 업무 완료", "Done for today") if done_day else ""
+		_mission_pill.visible = done_day
+		if _mission_dot != null:
+			_mission_dot.color = UITheme.OK
+			_mission_dot.queue_redraw()
 	else:
 		var done: int = m.objectives.filter(func(o: Dictionary) -> bool: return m.is_done(o["id"])).size()
 		_mission_chip.text = "%s%s  ·  %d/%d" % [(m.issue + " ") if m.issue != "" else "", m.title_text(), done, m.objectives.size()]
+		_mission_pill.visible = true
+		if _mission_dot != null:
+			_mission_dot.color = UITheme.ACCENT
+			_mission_dot.queue_redraw()
 	_render_guide()
 
 
@@ -446,15 +516,18 @@ func _on_objectives_changed() -> void:
 
 func _build_guide() -> void:
 	_guide = PanelContainer.new()
-	var sb := UITheme.box(Color(0.07, 0.09, 0.14, 0.96), 12, Color(UITheme.ACCENT, 0.5), 14, 1, 0)
+	var sb := UITheme.box(Color(UITheme.RAISED, 0.97), 12, UITheme.LINE, 14, 1, 0)
+	sb.border_width_left = 4
+	sb.border_color = UITheme.ACCENT
+	sb.content_margin_left = 16
 	sb.shadow_size = 18
-	sb.shadow_color = Color(0, 0, 0, 0.4)
+	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.18 if UITheme.is_light() else 0.45)
 	_guide.add_theme_stylebox_override("panel", sb)
 	_guide.anchor_top = 1.0
 	_guide.anchor_bottom = 1.0
 	_guide.offset_left = 12
 	_guide.offset_top = -DOCK_H - 10
-	_guide.offset_right = 352
+	_guide.offset_right = 358
 	_guide.offset_bottom = -DOCK_H - 10
 	_guide.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_guide.visible = false
@@ -481,20 +554,33 @@ func _render_guide() -> void:
 	head.add_child(Icon.make("ai", UITheme.ACCENT, 14))
 	var done: int = m.objectives.filter(func(x: Dictionary) -> bool: return m.is_done(x["id"])).size()
 	head.add_child(UITheme.bold(Game.L("튜토리얼  %d/%d", "Tutorial  %d/%d") % [done + 1, m.objectives.size()], 12, UITheme.shift(UITheme.ACCENT, 0.3)))
+	head.add_child(UITheme.spacer())
+	var details := UITheme.button(Game.L("접기", "Collapse") if Game.tutorial_details else Game.L("자세히", "Details"))
+	details.pressed.connect(func() -> void:
+		Game.set_tutorial_details(not Game.tutorial_details)
+		_render_guide())
+	head.add_child(details)
 	_guide_body.add_child(head)
 	_guide_body.add_child(UITheme.wrap(Game.tx(o["text"]), 14, UITheme.TEXT))
-	if o.has("guide"):
+	if Game.tutorial_details and o.has("guide"):
 		var g := UITheme.label(Game.tx(o["guide"]), 12, UITheme.TEXT2)
 		g.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		g.custom_minimum_size.x = 300
 		if "\n  " in Game.tx(o["guide"]):
 			g.add_theme_font_override("font", UITheme.font(true))
 		_guide_body.add_child(g)
+	var row := HFlowContainer.new()
+	_guide_body.add_child(row)
+	var action := next_action(m)
+	if not action.is_empty():
+		var jump := UITheme.button(action["label"], "primary")
+		jump.pressed.connect(open_resource.bind(action["app"], action["target"]))
+		row.add_child(jump)
 	if o.get("alternative") == "pork":
 		var git_client := UITheme.button(Game.L("Pork Git 열기", "Open Pork Git"))
 		git_client.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		git_client.pressed.connect(open_resource.bind("pork", ""))
-		_guide_body.add_child(git_client)
+		row.add_child(git_client)
 	_guide.modulate.a = 0.0
 	create_tween().tween_property(_guide, "modulate:a", 1.0, 0.3)
 
@@ -502,12 +588,19 @@ func _render_guide() -> void:
 # --- Boot ---------------------------------------------------------------------
 
 func boot() -> void:
-	if Workspace.exists() != Game.has_save():
+	if not Workspace.slot_locked:
+		var picker := preload("res://scripts/desktop/slot_picker.gd").new()
+		_boot.add_child(picker)
+		await picker.chosen
+		picker.queue_free()
+	var continuing := Workspace.exists() and Game.has_save()
+	if Workspace.exists() != Game.has_save() or (not continuing and Game.Slots.inspect(Workspace.slot).status != "empty"):
 		_boot_log.text += Game.L("작업 저장소와 진행 파일 중 하나를 찾을 수 없습니다. 기존 파일은 유지했습니다.\n", "The repository or progress file is missing. Existing files were retained.\n")
 		_show_load_recovery()
 		return
-	if not Game.has_settings() or not (Workspace.exists() and Game.has_save()):
+	if not continuing:
 		await _first_run_setup()
+	_boot_log.text += Game.L("슬롯 %d\n", "Slot %d\n") % Workspace.slot
 	var lines := [
 		"NEXORA Workstation BIOS v2.6.1",
 		"CPU: 12-Core @ 3.8GHz .............. OK",
@@ -517,23 +610,24 @@ func boot() -> void:
 	for line in lines:
 		_boot_log.text += str(line) + "\n"
 		await get_tree().create_timer(0.1).timeout
-	var continuing := Workspace.exists() and Game.has_save()
-	if Workspace.exists() and not continuing:
-		Workspace.wipe()
-	if continuing:
-		if not Game.load_game():
-			_boot_log.text += Game.L("\n저장 파일을 읽지 못했습니다. 원본과 백업은 유지했습니다.\n", "\nCould not read the save. Original and backup files were retained.\n")
-			_boot_log.text += Game.L("저장 버전 또는 파일 상태를 확인한 뒤 다시 실행해 주세요.", "Check the save version or file contents, then restart.")
-			_show_load_recovery()
-			return
-		if Game.last_load_recovered:
-			_boot_log.text += Game.L("이전 백업에서 진행을 복구했습니다.\n", "Progress recovered from the previous backup.\n")
+	var status: String = Game.Slots.inspect(Workspace.slot).status
+	if (continuing and status != "ready") or (not continuing and status != "empty"):
+		_show_load_recovery()
+		return
+	if Game.last_load_recovered:
+		_boot_log.text += Game.L("이전 백업에서 진행을 복구했습니다.\n", "Progress recovered from the previous backup.\n")
 	_boot_log.text += "Mounting /home/newhire ................ "
 	var ws := await Workspace.prepare()
 	_boot_log.text += ("OK" if ws["ok"] else "FAILED") + "\n"
 	if not ws["ok"]:
 		_boot_log.text += "\n[!] %s\n" % ws["message"]
+		_show_load_recovery()
 		return
+	if not continuing and not Game.save_initial():
+		_boot_log.text += Game.L("첫 저장 실패\n", "Initial save failed\n")
+		_show_load_recovery()
+		return
+	var runtime_ready := Workspace.has_node_runtime()
 	if continuing:
 		_boot_log.text += "Restoring session (DAY %d) ............. OK\n" % Game.day()
 	_boot_log.text += "\nBooting WORKSTATION OS...\n"
@@ -555,6 +649,10 @@ func boot() -> void:
 	if continuing and Workspace.restore_changed:
 		Game.notify("dashboard", Game.L("저장된 상태와 Git 상태가 다릅니다", "Git changed since the saved checkpoint"), Game.L("현재 파일과 커밋은 유지했습니다. 진행 중인 PR과 CI를 다시 확인합니다.", "Current files and commits were preserved. Pending PRs and CI will be checked again."))
 	_update_badges()
+	if not runtime_ready:
+		Game.notify("terminal", Game.L("테스트 준비", "Test setup"),
+			Game.L("Node.js가 필요합니다. 설치한 뒤 게임을 다시 열면 테스트를 실행할 수 있어요.",
+				"Install Node.js, then reopen the game to run tests."))
 	if continuing:
 		Story.resume()
 		if Game.state["day_done"]:
@@ -565,24 +663,10 @@ func boot() -> void:
 
 
 func _show_load_recovery() -> void:
-	var actions := UITheme.vbox(10)
-	actions.position = Vector2(36, 250)
-	actions.custom_minimum_size.x = 650
-	_boot.add_child(actions)
-	actions.add_child(UITheme.wrap(Game.L("진행을 임의로 초기화하지 않았습니다. 파일을 복구한 뒤 다시 시도하거나, 두 번 확인하고 새 게임을 시작할 수 있어요.", "Progress was not reset. Restore the files and retry, or confirm a new game in two steps."), 14, UITheme.TEXT2))
-	var retry := UITheme.button(Game.L("다시 읽기", "Retry loading"), "primary")
-	retry.pressed.connect(func() -> void: get_tree().reload_current_scene())
-	actions.add_child(retry)
-	var reset := UITheme.button(Game.L("새 게임 시작…", "Start a new game…"))
-	var confirmed := [false]
-	reset.pressed.connect(func() -> void:
-		if not confirmed[0]:
-			confirmed[0] = true
-			reset.text = Game.L("진행과 회사 저장소를 모두 지우고 새로 시작", "Delete progress and the company repository, then start over")
-			return
-		if Game.new_game():
-			get_tree().reload_current_scene())
-	actions.add_child(reset)
+	var help := UITheme.wrap(Game.L("파일과 권한을 확인한 뒤 게임을 다시 실행해 슬롯을 선택하세요.", "Check the files and permissions, then restart the game to choose a slot."), 15, UITheme.TEXT2)
+	help.position = Vector2(36, 280)
+	help.custom_minimum_size.x = 650
+	_boot.add_child(help)
 
 
 ## First run: pick a language and enter your name.
@@ -695,6 +779,20 @@ func _show_day_summary() -> void:
 		box.add_child(bv)
 		stats.add_child(box)
 	right.add_child(stats)
+	if Game.day() == 1 and Story.status("d1_02") == "done":
+		var first_pr := Story.mission("d1_02").pr() as Dictionary
+		if first_pr.get("state") == "merged":
+			right.add_child(UITheme.wrap(Game.L("첫 PR #%d 병합 · 팀의 README에 제품명이 바로잡혔어요.",
+				"First PR #%d merged · The team README now shows the correct product name.") % int(first_pr["id"]), 13, UITheme.OK))
+		right.add_child(UITheme.wrap(Game.L("내일 · 달빛상점 손님이 주문을 확인하다 프로필에 이상한 이름이 뜬다고 제보했어요.",
+			"Tomorrow · A Moonlight shopper reported a strange profile name while checking an order."), 13, UITheme.TEXT2))
+		var preview := UITheme.button(Game.L("제보 화면 미리 보기", "Preview the reported screen"))
+		preview.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		preview.pressed.connect(func() -> void:
+			_overlay.queue_free()
+			_overlay = null
+			open_resource("browser", "portal/profile"))
+		right.add_child(preview)
 	var investigations_today := Cases.archive().filter(func(id: String) -> bool: return int(Cases.record(id)["day"]) == Game.day()).size()
 	if investigations_today > 0:
 		right.add_child(UITheme.wrap(Game.L("오늘 조사 %d개를 정리했어요. Dashboard에서 가설과 배운 점을 다시 볼 수 있습니다.", "Filed %d investigations today. Revisit your hypotheses and lessons in Dashboard.") % investigations_today, 13, UITheme.shift(UITheme.ACCENT, 0.3)))
@@ -848,6 +946,12 @@ func _advance_workday() -> void:
 
 
 func _show_ending() -> void:
+	if Game.chapter() == 11:
+		_show_chapter11_ending()
+		return
+	if Game.chapter() == 10:
+		_show_chapter10_ending()
+		return
 	if Game.chapter() == 9:
 		_show_chapter9_ending()
 		return
@@ -895,7 +999,8 @@ func _show_ending() -> void:
 		UITheme.label(sub, 15, UITheme.TEXT2),
 		UITheme.label(Game.L("직급: %s   ·   팀 평균 신뢰도 %d점   ·   잔액 %s", "Rank: %s   ·   Avg. team trust %d   ·   Balance %s") % [Game.rank_name(), roundi(float(Game.state["flags"].get("review_avg", Game.avg_trust()))), Game.won(Game.money())], 13, UITheme.MUTED),
 		UITheme.label(Game.L("커밋 %d · PR %d · CI 통과 %d / 실패 %d · 리뷰 %d · 딴짓 적발 %d", "Commits %d · PRs %d · CI %d green / %d red · Reviews %d · Caught slacking %d") % [Game.stat("commits"), Game.stat("prs"), Game.stat("ci_pass"), Game.stat("ci_fail"), Game.stat("reviews"), Game.stat("caught_slacking")], 13, UITheme.MUTED),
-		UITheme.label(Game.L("챕터 2 · 내 이름이 적힌 업무 — 첫 고객의 중복 주문을 끝까지 맡습니다.", "Chapter 2 · A task with my name on it — own a customer's duplicate orders end to end."), 13, UITheme.TEXT2),
+		UITheme.label(Game.L("챕터 2 · 달빛상점에서 주문을 한 번 눌렀는데 두 건이 접수됐어요. 이번 고객 문의에는 내 이름이 담당자로 올라갑니다.",
+			"Chapter 2 · One click at Moonlight produced two orders. Your name goes on the customer ticket this time."), 13, UITheme.TEXT2),
 	]:
 		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(lab)
@@ -1081,6 +1186,116 @@ func _show_chapter6_ending() -> void:
 		epilogue.name = "EpilogueButton"
 		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		epilogue.custom_minimum_size = Vector2(240, 40)
+		epilogue.pressed.connect(show_epilogue)
+		v.add_child(epilogue)
+
+
+## Chapter 11's last scene: the service graph that keeps moving after you leave.
+func _show_chapter11_ending() -> void:
+	UITheme.clear(_overlay)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var v := UITheme.vbox(12)
+	center.add_child(v)
+	var Cutover := preload("res://scripts/story/missions/c11_cutover.gd")
+	var c11: Dictionary = Cutover.state()
+	var outcome := Cutover.outcome()
+	v.add_child(UITheme.label("CHAPTER 11  —  " + Game.tx(Story.Chapters.DATA[11].title), 14, UITheme.ACCENT))
+	v.add_child(UITheme.bold(Game.L("퇴근 후에도 움직이는 서비스 그래프", "The service graph, still moving after you leave"), 24))
+	# Two lines: orders on the old system and on ATLAS. The outcome decides how the load is split.
+	var share: float = {"complete": 1.0, "phased": 0.18, "restored": 0.0}.get(outcome, 0.0)
+	var graph := Control.new()
+	graph.name = "ServiceGraph"
+	graph.custom_minimum_size = Vector2(560, 150)
+	graph.set_meta("t", 0.0)
+	graph.draw.connect(func() -> void:
+		var w := graph.size.x
+		var h := graph.size.y
+		graph.draw_rect(Rect2(Vector2.ZERO, graph.size), Color(UITheme.TEXT, 0.05))
+		var phase: float = graph.get_meta("t")
+		for line in [[1.0 - share, UITheme.MUTED], [share, UITheme.OK]]:
+			if float(line[0]) <= 0.0:
+				continue
+			var pts := PackedVector2Array()
+			for i in 57:
+				var x := float(i) / 56.0
+				var load := 0.55 + 0.25 * sin(x * 7.0 + phase) + 0.08 * sin(x * 23.0 + phase * 1.7)
+				pts.append(Vector2(x * w, h - 8.0 - load * float(line[0]) * (h - 20.0)))
+			graph.draw_polyline(pts, line[1], 2.0, true))
+	var tick := Timer.new()
+	tick.wait_time = 0.05
+	tick.autostart = true
+	tick.timeout.connect(func() -> void:
+		graph.set_meta("t", float(graph.get_meta("t")) + 0.05)
+		graph.queue_redraw())
+	graph.add_child(tick)
+	v.add_child(graph)
+	var legend := {"complete": Game.L("ATLAS가 모든 판매자의 주문을 받는다", "ATLAS takes every seller's orders"),
+		"phased": Game.L("M17은 ATLAS, 나머지는 기존 시스템 · 다음 창을 기다린다", "M17 on ATLAS, the rest on the old system · waiting for the next window"),
+		"restored": Game.L("기존 시스템이 그대로 돈다 · 잃은 주문 없이 다음 창으로", "The old system keeps running · on to the next window with no orders lost")}
+	v.add_child(UITheme.label(legend.get(outcome, ""), 15, UITheme.TEXT2))
+	var items: Array = [
+		Game.L("· 전환 결과: ", "· Cutover: ") + Game.tx(Story.evidence.label("atlas_outcome")),
+		Game.L("· 첫 판매자 원장 대조: ", "· First seller's ledger: ") + (Game.L("자동", "automatic") if c11.get("first", {}).get("auto", false) else Game.L("표본 %d건을 손으로", "%d samples by hand") % int(c11.get("first", {}).get("samples", 0))),
+		Game.L("· 인계: ", "· Handover: ") + Game.tx(Story.evidence.label("handoff_quality")),
+		Game.L("· 판매자 공지: 쓰기 지연 40분과 영향 주문 목록 공개", "· Seller notice: 40 minutes of delayed writes and the affected orders, published"),
+	]
+	if c11.get("breach", false):
+		items.append(Game.L("· 중단 기준을 넘은 숫자 앞에서 멈췄다", "· Stopped when a number crossed the stop criteria"))
+	var list := UITheme.vbox(6)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(list)
+	for text in items:
+		list.add_child(UITheme.label(text, 14, UITheme.TEXT))
+	var back := UITheme.button(Game.L("파일과 기록 돌아보기", "Review files and records"), "primary" if not Story.can_continue_chapter() else "default")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(func() -> void:
+		_overlay.queue_free()
+		_overlay = null
+		_day_transitioning = false
+		_end_day_btn.visible = true)
+	v.add_child(back)
+	_add_continue_button(v, Game.L("챕터 12 시작하기  →", "Start Chapter 12  →"))
+	if not Story.can_continue_chapter():
+		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+		epilogue.name = "EpilogueButton"
+		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		epilogue.pressed.connect(show_epilogue)
+		v.add_child(epilogue)
+
+
+func _show_chapter10_ending() -> void:
+	UITheme.clear(_overlay)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var v := UITheme.vbox(12)
+	center.add_child(v)
+	var contract: Dictionary = Game.state.flags.c10_mosaic
+	var mosaic := preload("res://scripts/story/missions/c10_mosaic.gd")
+	v.add_child(UITheme.label("CHAPTER 10  —  " + Game.tx(Story.Chapters.DATA[10].title), 14, UITheme.ACCENT))
+	v.add_child(UITheme.bold(Game.L("모자이크 마켓 · 공동 운영 문서", "Mosaic Market · shared runbook"), 24))
+	v.add_child(UITheme.label(Game.L("서명", "Signed") + "    NEXORA / Mina    ·    Brightloop / Raon", 16, UITheme.OK))
+	for key in contract.risks:
+		var risk: Dictionary = contract.risks[key]
+		var label := Game.L(mosaic.RISKS[key][0], mosaic.RISKS[key][1])
+		var status := Game.L("확인 필요", "Needs verification") if risk.needs_check else Game.L("자동 대조", "Automatic")
+		v.add_child(UITheme.label("%s · %s · %s · %s" % [label, Game.npc_name(risk.owner), Game.L(risk.criterion, risk.criterion_en), status], 14))
+	v.add_child(UITheme.label(Game.L("다음 전환 · 판매자 진행 표시와 추가 검토 %d건", "Next cutover · seller progress and %d additional reviews") % contract.extra_checks.size(), 14, UITheme.TEXT2))
+	var back := UITheme.button(Game.L("파일과 기록 돌아보기", "Review files and records"), "primary")
+	back.pressed.connect(func() -> void:
+		_overlay.queue_free()
+		_overlay = null
+		_day_transitioning = false
+		_end_day_btn.visible = true)
+	v.add_child(back)
+	_add_continue_button(v, Game.L("챕터 11 시작하기  →", "Start Chapter 11  →"))
+	if not Story.can_continue_chapter():
+		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+		epilogue.name = "EpilogueButton"
 		epilogue.pressed.connect(show_epilogue)
 		v.add_child(epilogue)
 
@@ -1415,19 +1630,73 @@ func confetti(amount := 120) -> void:
 
 # --- Layout -----------------------------------------------------------------
 
-## Flat desk colour with the employer's name set quietly in ink (no gradients or glow blobs).
+## Flat desk colour with optional architectural wallpaper pattern and quiet employer watermark.
 func _build_wallpaper() -> void:
 	var wp := ColorRect.new()
 	wp.color = UITheme.DESK
 	wp.set_anchors_preset(Control.PRESET_FULL_RECT)
 	wp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(wp)
-	var logo := UITheme.bold("NEXORA", 88, UITheme.wash(0.06))
+	_wallpaper_canvas = Control.new()
+	_wallpaper_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wallpaper_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wallpaper_canvas.draw.connect(_draw_wallpaper)
+	add_child(_wallpaper_canvas)
+	var logo := UITheme.bold("NEXORA", 84, UITheme.wash(0.055))
 	_wallpaper_logo = logo
 	logo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(logo)
+
+
+func _draw_wallpaper() -> void:
+	var c := _wallpaper_canvas
+	var w := c.size.x
+	var h := c.size.y
+	match UITheme.wallpaper:
+		"paper_grid":
+			# Subtle architectural dot matrix + quiet corner marks
+			var dot_col := UITheme.wash(0.07 if UITheme.is_light() else 0.08)
+			var step := 28.0
+			var y := 48.0
+			while y < h - 96.0:
+				var x := 24.0
+				while x < w - 20.0:
+					c.draw_rect(Rect2(x, y, 1.8, 1.8), dot_col)
+					x += step
+				y += step
+			var mark_col := UITheme.wash(0.11)
+			for pt: Vector2 in [Vector2(28, 52), Vector2(w - 28, 52), Vector2(28, h - 104), Vector2(w - 28, h - 104)]:
+				c.draw_line(pt - Vector2(6, 0), pt + Vector2(6, 0), mark_col, 1.0)
+				c.draw_line(pt - Vector2(0, 6), pt + Vector2(0, 6), mark_col, 1.0)
+		"horizon":
+			# Layered warm diorama horizon arcs in soft tone-on-tone bands
+			var b1 := UITheme.ACCENT.lerp(UITheme.DESK, 0.88 if UITheme.is_light() else 0.86)
+			var b2 := Color("8daa8a").lerp(UITheme.DESK, 0.86 if UITheme.is_light() else 0.88)
+			var b3 := UITheme.SUNKEN.lerp(UITheme.DESK, 0.3)
+			c.draw_circle(Vector2(w * 0.78, h * 0.28), 110.0, Color(UITheme.ACCENT, 0.07 if UITheme.is_light() else 0.09))
+			c.draw_circle(Vector2(w * 0.25, h * 1.18), w * 0.62, b1)
+			c.draw_circle(Vector2(w * 0.78, h * 1.24), w * 0.58, b2)
+			c.draw_circle(Vector2(w * 0.50, h * 1.38), w * 0.68, b3)
+		"blueprint":
+			# Fine technical grid with major/minor lines and subtle Coral axis highlight
+			var minor := UITheme.wash(0.035)
+			var major := UITheme.wash(0.075)
+			var step := 24.0
+			var xi := 0
+			while xi * step < w:
+				var x := xi * step
+				c.draw_line(Vector2(x, 32), Vector2(x, h), major if xi % 4 == 0 else minor, 1.0)
+				xi += 1
+			var yi := 0
+			while yi * step < h:
+				var y := yi * step
+				c.draw_line(Vector2(0, y), Vector2(w, y), major if yi % 4 == 0 else minor, 1.0)
+				yi += 1
+			c.draw_rect(Rect2(24, 52, w - 48, h - 152), Color(UITheme.ACCENT, 0.10), false, 1.0)
+		_:
+			pass
 
 
 signal focus_view_requested
@@ -1443,7 +1712,7 @@ func set_focus_view(closer: bool) -> void:
 
 func _build_topbar() -> void:
 	var bar := PanelContainer.new()
-	var sb := UITheme.box(Color(UITheme.SURFACE, 0.94), 0)
+	var sb := UITheme.box(Color(UITheme.SURFACE, 0.96), 0)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.border_color = UITheme.LINE
@@ -1452,27 +1721,36 @@ func _build_topbar() -> void:
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	bar.custom_minimum_size.y = TOPBAR_H
 	add_child(bar)
-	var row := UITheme.hbox(14)
+	var row := UITheme.hbox(12)
 	bar.add_child(row)
 	var logo := Icon.make("dot", UITheme.ACCENT, 12)
 	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(logo)
 	row.add_child(UITheme.bold("WORKSTATION OS", 12, UITheme.TEXT2))
 	row.add_child(UITheme.spacer())
-	var mission := PanelContainer.new()
-	var msb := UITheme.box(UITheme.wash(0.06), 10, Color(0, 0, 0, 0), 0)
-	msb.content_margin_left = 12
+	_mission_pill = PanelContainer.new()
+	var msb := UITheme.box(UITheme.wash(0.055), 10, UITheme.LINE, 0)
+	msb.content_margin_left = 10
 	msb.content_margin_right = 12
-	mission.add_theme_stylebox_override("panel", msb)
-	mission.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	msb.content_margin_top = 2
+	msb.content_margin_bottom = 2
+	_mission_pill.add_theme_stylebox_override("panel", msb)
+	_mission_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var mrow := UITheme.hbox(6)
+	mrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mission_dot = Icon.make("dot", UITheme.ACCENT, 9)
+	_mission_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mrow.add_child(_mission_dot)
 	_mission_chip = UITheme.label("", 12, UITheme.TEXT)
-	mission.add_child(_mission_chip)
-	mission.mouse_filter = Control.MOUSE_FILTER_STOP
-	mission.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	mission.gui_input.connect(func(e: InputEvent) -> void:
+	mrow.add_child(_mission_chip)
+	_mission_pill.add_child(mrow)
+	_mission_pill.visible = false
+	_mission_pill.mouse_filter = Control.MOUSE_FILTER_STOP
+	_mission_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_mission_pill.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed:
 			open_app("tasks"))
-	row.add_child(mission)
+	row.add_child(_mission_pill)
 	row.add_child(UITheme.spacer())
 	_end_day_btn = UITheme.button("Clock out", "ok")
 	_end_day_btn.visible = false
@@ -1481,19 +1759,58 @@ func _build_topbar() -> void:
 	_end_day_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_end_day_btn.pressed.connect(_show_day_summary)
 	row.add_child(_end_day_btn)
+	# Hidden combined status label kept for any compatibility reads; visual chips sit right beside it
 	_status_label = UITheme.label("", 12, UITheme.TEXT2)
+	_status_label.visible = false
 	row.add_child(_status_label)
+	var cond_wrap := UITheme.hbox(5)
+	cond_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var cond_track := Panel.new()
+	cond_track.custom_minimum_size = Vector2(36, 6)
+	cond_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cond_track.add_theme_stylebox_override("panel", UITheme.box(UITheme.wash(0.10), 3))
+	_cond_fill = Panel.new()
+	_cond_fill.anchor_bottom = 1.0
+	_cond_fill.anchor_right = 1.0
+	_cond_fill.add_theme_stylebox_override("panel", UITheme.box(UITheme.OK, 3))
+	cond_track.add_child(_cond_fill)
+	cond_wrap.add_child(cond_track)
+	_cond_label = UITheme.label("100%", 11, UITheme.OK, true)
+	cond_wrap.add_child(_cond_label)
+	row.add_child(cond_wrap)
+	_money_label = UITheme.label("", 12, UITheme.TEXT2, true)
+	row.add_child(_money_label)
 	var wifi := Icon.make("wifi", UITheme.TEXT2, 14)
 	wifi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(wifi)
 	_clock = UITheme.label(Game.clock_text(), 13, UITheme.TEXT, true)
 	row.add_child(_clock)
+	# Quick light/dark mode switch
+	var mode_btn := Button.new()
+	mode_btn.custom_minimum_size = Vector2(26, 22)
+	mode_btn.focus_mode = Control.FOCUS_NONE
+	mode_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mode_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mode_btn.tooltip_text = Game.L("다크 모드로 전환", "Switch to Dark mode") if UITheme.is_light() else Game.L("라이트 모드로 전환", "Switch to Light mode")
+	mode_btn.add_theme_stylebox_override("normal", UITheme.box(Color.TRANSPARENT, 6))
+	mode_btn.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.08), 6))
+	var mc := CenterContainer.new()
+	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_child(Icon.make("moon" if UITheme.is_light() else "sun", UITheme.INK2, 13))
+	mode_btn.add_child(mc)
+	mode_btn.pressed.connect(func() -> void:
+		UITheme.save_mode("dark" if UITheme.is_light() else "light")
+		Game._save()
+		get_tree().reload_current_scene())
+	row.add_child(mode_btn)
 	_view_action = UITheme.button("")
 	_view_action.add_theme_font_size_override("font_size", 12)
 	_view_action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_view_action.pressed.connect(func() -> void: focus_view_requested.emit())
 	row.add_child(_view_action)
 	set_focus_view(false)
+	_update_status()
 
 
 func _build_dock() -> void:
@@ -1507,9 +1824,10 @@ func _build_dock() -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(holder)
 	var dock := PanelContainer.new()
-	var sb := UITheme.box(Color(UITheme.RAISED, 0.92), 18, UITheme.LINE, 8, 1, 0)
-	sb.shadow_size = 16
-	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.16 if UITheme.is_light() else 0.45)
+	var sb := UITheme.box(Color(UITheme.RAISED, 0.94), 18, UITheme.LINE, 8, 1, 0)
+	sb.shadow_size = 18
+	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.15 if UITheme.is_light() else 0.48)
+	sb.shadow_offset = Vector2(0, 4)
 	dock.add_theme_stylebox_override("panel", sb)
 	holder.add_child(dock)
 	var row := UITheme.hbox(8)
@@ -1519,9 +1837,24 @@ func _build_dock() -> void:
 		if i == 1 or i == 7:
 			var sep := ColorRect.new()
 			sep.color = UITheme.LINE
-			sep.custom_minimum_size = Vector2(1, 40)
+			sep.custom_minimum_size = Vector2(1, 38)
 			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(sep)
+	# Floating hover label pill shown smoothly above the hovered dock icon
+	_dock_tooltip = PanelContainer.new()
+	var tsb := UITheme.box(UITheme.INK, 8, Color(0, 0, 0, 0), 0)
+	tsb.content_margin_left = 10
+	tsb.content_margin_right = 10
+	tsb.content_margin_top = 4
+	tsb.content_margin_bottom = 4
+	tsb.shadow_size = 8
+	tsb.shadow_color = Color(0, 0, 0, 0.22)
+	_dock_tooltip.add_theme_stylebox_override("panel", tsb)
+	_dock_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dock_tooltip_label = UITheme.bold("", 11, UITheme.RAISED)
+	_dock_tooltip.add_child(_dock_tooltip_label)
+	_dock_tooltip.visible = false
+	add_child(_dock_tooltip)
 
 
 func _dock_item(app: Dictionary) -> Control:
@@ -1531,12 +1864,13 @@ func _dock_item(app: Dictionary) -> Control:
 	btn.custom_minimum_size = Vector2(50, 50)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	# Single-colour glyphs, no coloured tiles: the dock reads as one object (ART_DIRECTION 5.4).
+	# Unified monochrome glyphs across all 13 apps (ART_DIRECTION 5.4).
 	btn.add_theme_stylebox_override("normal", UITheme.box(Color.TRANSPARENT, 12))
-	btn.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.07), 12))
-	btn.add_theme_stylebox_override("pressed", UITheme.box(UITheme.wash(0.12), 12))
-	var icon_size := 30.0 if app["icon"] == "relay" else 24.0
-	var ic := Icon.make(app["icon"], UITheme.INK, icon_size)
+	btn.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.08), 12))
+	btn.add_theme_stylebox_override("pressed", UITheme.box(UITheme.wash(0.14), 12))
+	var glyph_name: String = "relay_glyph" if app["icon"] == "relay" else String(app["icon"])
+	var icon_size := 24.0
+	var ic := Icon.make(glyph_name, UITheme.INK, icon_size)
 	ic.position = Vector2.ONE * (50.0 - icon_size) * 0.5
 	btn.add_child(ic)
 	var badge := PanelContainer.new()
@@ -1552,18 +1886,35 @@ func _dock_item(app: Dictionary) -> Control:
 	_badges[app["id"]] = badge
 	_dock_buttons[app["id"]] = btn
 	btn.pressed.connect(open_app.bind(app["id"]))
-	btn.mouse_entered.connect(_bounce.bind(btn, 1.12))
-	btn.mouse_exited.connect(_bounce.bind(btn, 1.0))
+	var app_name := String(app["name"])
+	btn.mouse_entered.connect(func() -> void:
+		_bounce(btn, 1.12)
+		_show_dock_tip(btn, app_name))
+	btn.mouse_exited.connect(func() -> void:
+		_bounce(btn, 1.0)
+		if is_instance_valid(_dock_tooltip):
+			_dock_tooltip.visible = false)
 	btn.resized.connect(func() -> void: btn.pivot_offset = Vector2(btn.size.x / 2.0, btn.size.y))
 	col.add_child(btn)
-	var dot := ColorRect.new()
-	dot.custom_minimum_size = Vector2(5, 5)
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(5, 3)
 	dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	dot.color = UITheme.ACCENT
+	dot.add_theme_stylebox_override("panel", UITheme.box(UITheme.ACCENT, 2))
 	dot.modulate.a = 0.0
 	col.add_child(dot)
 	_dots[app["id"]] = dot
 	return col
+
+
+func _show_dock_tip(btn: Control, label_text: String) -> void:
+	if not is_instance_valid(_dock_tooltip):
+		return
+	_dock_tooltip_label.text = label_text
+	_dock_tooltip.visible = true
+	_dock_tooltip.reset_size()
+	var rect := btn.get_global_rect()
+	var tip_w := _dock_tooltip.get_combined_minimum_size().x
+	_dock_tooltip.position = Vector2(clampf(rect.get_center().x - tip_w * 0.5, 12.0, size.x - tip_w - 12.0), rect.position.y - 34.0)
 
 
 func _bounce(node: Control, s: float) -> void:

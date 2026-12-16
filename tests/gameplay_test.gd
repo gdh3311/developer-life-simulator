@@ -5,6 +5,7 @@ const BaseMission := preload("res://scripts/story/mission.gd")
 const CaseFiles := preload("res://scripts/story/case_files.gd")
 const TaskBoard := preload("res://scripts/apps/tasks_app.gd")
 const Dashboard := preload("res://scripts/apps/dashboard_app.gd")
+const Terminal := preload("res://scripts/desktop/terminal_app.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 
 class NavigationSpy extends Control:
@@ -137,6 +138,7 @@ func _run() -> void:
 	# Instantiate both languages, including the live observer callbacks and tab layout.
 	for language in ["ko", "en"]:
 		Game.lang = language
+		await _test_terminal(language)
 		var spy := NavigationSpy.new()
 		root.add_child(spy)
 		var board := TaskBoard.new()
@@ -186,6 +188,75 @@ func _run() -> void:
 	await get_tree().create_timer(0.1, true, false, true).timeout
 	print("GAMEPLAY_QA: %d checks, %d failures" % [_checks, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
+
+
+func _press_key(code: Key, ctrl := false, character := "") -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.ctrl_pressed = ctrl
+	event.pressed = true
+	if character != "":
+		event.unicode = character.unicode_at(0)
+	root.push_input(event)
+	event.pressed = false
+	root.push_input(event)
+
+
+func _test_terminal(language: String) -> void:
+	var term := Terminal.new()
+	term.theme = UITheme.build()
+	term.size = Vector2(720, 400)
+	root.add_child(term)
+	await get_tree().process_frame
+	var field := term._input
+	field.grab_focus()
+	var log_before := term._out.get_parsed_text()
+	_press_key(KEY_R, true)
+	_press_key(KEY_ENTER)
+	check(term._preview.visible and term._history.is_empty(), language + ": empty history cannot be submitted")
+	_press_key(KEY_ESCAPE)
+	term._history.assign(["git log", "git status", "git log --oneline", "pwd"])
+	term._history_pos = term._history.size()
+	field.text = "git draft"
+	field.caret_column = 4
+	_press_key(KEY_DOWN)
+	check(field.text == "git draft", language + ": Down preserves a new draft")
+	_press_key(KEY_UP)
+	check(field.text == "pwd", language + ": Up recalls the newest command")
+	_press_key(KEY_DOWN)
+	check(field.text == "git draft" and field.caret_column == 4, language + ": history restores the draft and caret")
+	_press_key(KEY_R, true)
+	check(term._preview.visible and term._preview.text == "pwd", language + ": search starts at newest command")
+	_press_key(KEY_X, false, "x")
+	_press_key(KEY_ENTER)
+	check(term._preview.visible and term._preview.text == Game.L("일치하는 명령 없음", "No matching command") and field.text == "x", language + ": no match keeps query editable")
+	_press_key(KEY_ESCAPE)
+	check(not term._preview.visible and field.text == "git draft" and field.caret_column == 4, language + ": Esc restores input and caret")
+	_press_key(KEY_R, true)
+	_press_key(KEY_O, false, "o")
+	await get_tree().process_frame
+	check(term._preview.text == "git log --oneline", language + ": live substring match is newest first")
+	_press_key(KEY_R, true)
+	check(term._preview.text == "git log", language + ": repeated search skips unrelated commands")
+	_press_key(KEY_R, true)
+	check(term._preview.text.ends_with("git log"), language + ": oldest match remains available")
+	_press_key(KEY_ENTER)
+	check(not term._preview.visible and field.text == "git log" and field.caret_column == 7, language + ": Enter loads match for editing")
+	check(term._history.size() == 4 and term._out.get_parsed_text() == log_before, language + ": search never submits a command")
+	_press_key(KEY_C, true)
+	_press_key(KEY_P, false, "p")
+	_press_key(KEY_TAB)
+	check(field.text == "pwd ", language + ": cancel and completion still work")
+	_press_key(KEY_ENTER)
+	check(term._history.size() == 5 and term._history.back() == "pwd" and field.text.is_empty(), language + ": normal Enter submits once")
+	_press_key(KEY_L, true)
+	check(term._out.get_parsed_text().is_empty(), language + ": clear shortcut still works")
+	term._history.append("git log " + "x".repeat(300))
+	_press_key(KEY_R, true)
+	await get_tree().process_frame
+	check(term._preview.text.length() > 300 and term.get_combined_minimum_size().x <= 720, language + ": long previews fit the terminal")
+	term.queue_free()
+	await get_tree().process_frame
 
 
 func _buttons(node: Node) -> Array:

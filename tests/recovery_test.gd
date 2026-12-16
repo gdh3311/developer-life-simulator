@@ -2,6 +2,8 @@ extends Node
 ## Real process restart at an unfinished introduction, plus independent file recovery cases.
 
 const Store := preload("res://scripts/services/save_store.gd")
+const Editor := preload("res://scripts/desktop/ide_app.gd")
+const DRAFT := "Draft saved in the editor before restarting.\n"
 var _checks := 0
 var _failures := 0
 var _stage := "before"
@@ -24,6 +26,168 @@ func write_raw(path: String, content: String) -> void:
 	f.close()
 
 
+func _key(code: Key, ctrl := false, unicode := 0, shift := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.ctrl_pressed = ctrl
+	event.shift_pressed = shift
+	event.unicode = unicode
+	event.pressed = true
+	get_viewport().push_input(event)
+	event = event.duplicate()
+	event.pressed = false
+	get_viewport().push_input(event)
+
+
+func _type_query(text: String) -> void:
+	for character in text:
+		_key(character.to_upper().unicode_at(0) as Key, false, character.unicode_at(0))
+
+
+func _quick_open_checks(editor: Editor) -> void:
+	editor.size = Vector2(700, 400)
+	editor._code.grab_focus()
+	await get_tree().process_frame
+	_key(KEY_P, true)
+	await get_tree().process_frame
+	check(editor._quick.visible and editor._query.has_focus(), "Ctrl+P focuses quick open")
+	_type_query("no-such-file.zzz")
+	await get_tree().process_frame
+	check(editor._query.text == "no-such-file.zzz" and editor._results.is_item_disabled(0), "unmatched query shows a disabled result")
+	_key(KEY_ENTER)
+	check(editor._query.has_focus() and editor._results.is_item_disabled(0), "empty search results cannot open a file")
+	_key(KEY_ESCAPE)
+	check(editor._code.has_focus() and editor._current == "README.md" and editor._code.text.begins_with(DRAFT), "Esc returns to the unchanged draft")
+	_key(KEY_P, true)
+	await get_tree().process_frame
+	_type_query("SrC/")
+	await get_tree().process_frame
+	var results := editor._results
+	check(results.item_count > 1 and results.get_item_text(0).begins_with("src/"), "case insensitive folder search")
+	_key(KEY_DOWN)
+	check(results.is_selected(1), "Down selects the second result")
+	_key(KEY_UP)
+	check(results.is_selected(0), "Up selects the first result")
+	_key(KEY_DOWN)
+	var target: Variant = results.get_item_metadata(1)
+	_key(KEY_ENTER)
+	check(editor._current == target and editor._code.has_focus(), "Enter opens the selected result and restores code focus")
+	check(editor.has_unsaved_changes("README.md") and DRAFT not in Workspace.read_file("README.md"), "quick open preserves the pending draft off disk")
+	check(ArcadeStudio.start_project(), "prepare an available Studio source")
+	_key(KEY_P, true)
+	await get_tree().process_frame
+	_type_query("PACKET_LEVEL")
+	await get_tree().process_frame
+	check(results.item_count == 1 and results.get_item_metadata(0) == ArcadeStudio.SOURCE, "Studio sources share the file search")
+	var click := InputEventMouseButton.new()
+	click.position = results.global_position + Vector2(20, 12)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	get_viewport().push_input(click, true)
+	click.pressed = false
+	get_viewport().push_input(click, true)
+	check(editor._current == ArcadeStudio.SOURCE and editor._code.has_focus(), "click opens a Studio result and focuses code")
+	_key(KEY_P, true)
+	await get_tree().process_frame
+	_type_query("rEAdMe.MD")
+	await get_tree().process_frame
+	check(results.get_item_text(0) == "●  README.md", "filename search marks an inactive draft")
+	_key(KEY_ENTER)
+	check(editor._code.text.begins_with(DRAFT), "quick open restores the draft")
+	_key(KEY_F, true)
+	check(editor._find_edit.has_focus(), "Ctrl+F still opens in-file find")
+	_key(KEY_ESCAPE)
+	_key(KEY_P, true)
+	await get_tree().process_frame
+	_type_query("README.md")
+
+
+func _tab_checks(editor: Editor) -> void:
+	var tabs := editor._tabs
+	var first := "qa/a/shared.ts"
+	var second := "qa/b/shared.ts"
+	var long_text := ("long line ".repeat(20) + "\n").repeat(100)
+	check(Workspace.write_file(first, long_text) and Workspace.write_file(second, "second"), "create duplicate basename fixtures")
+	editor._reload_tree()
+	editor._items[first].select(0)
+	await get_tree().process_frame
+	check(editor._current == first and editor._code.has_focus(), "tree opens a new focused tab")
+	editor._code.set_caret_line(35)
+	editor._code.set_caret_column(30)
+	editor._code.insert_text_at_caret("!")
+	await get_tree().process_frame
+	editor._code.scroll_vertical = 32
+	editor._code.scroll_horizontal = 40
+	var first_index := tabs.current_tab
+	editor.open_file(second)
+	var count := tabs.tab_count
+	editor.open_file("./" + second)
+	check(tabs.tab_count == count and tabs.get_tab_title(first_index) == "● " + first and tabs.get_tab_title(tabs.current_tab) == second, "reuse normalized paths and distinguish duplicate names with dirty marker")
+	_key(KEY_TAB, true, 0, true)
+	await get_tree().process_frame
+	check(editor._current == first and editor._code.get_caret_line() == 35 and editor._code.get_caret_column() == 31, "reverse cycling restores the caret")
+	check(editor._code.scroll_vertical == 32 and editor._code.scroll_horizontal == 40, "restore both scroll offsets")
+	_key(KEY_TAB, true)
+	check(editor._current == second and editor._code.get_caret_line() == 0, "forward cycling restores a different caret")
+	_key(KEY_TAB, true)
+	check(editor._current == "README.md", "Ctrl+Tab wraps to first tab")
+	await get_tree().process_frame
+	var click := InputEventMouseButton.new()
+	click.position = tabs.global_position + tabs.get_tab_rect(1).get_center()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	get_viewport().push_input(click, true)
+	click.pressed = false
+	get_viewport().push_input(click, true)
+	check(tabs.current_tab == 1 and editor._current == editor._open_paths[1], "mouse selects the visible tab")
+	editor.open_file(second)
+	await get_tree().process_frame
+	var active := tabs.current_tab
+	tabs.ensure_tab_visible(first_index)
+	var rect := tabs.get_tab_rect(first_index)
+	# TabBar checks the actual pointer on release. Send window coordinates through Input.
+	click.position = get_viewport().get_final_transform() * (tabs.global_position + Vector2(rect.end.x - 16, rect.get_center().y))
+	var motion := InputEventMouseMotion.new()
+	motion.position = click.position
+	motion.global_position = motion.position
+	Input.parse_input_event(motion)
+	await get_tree().process_frame
+	click.global_position = click.position
+	click.pressed = true
+	Input.parse_input_event(click.duplicate())
+	await get_tree().process_frame
+	click.pressed = false
+	Input.parse_input_event(click.duplicate())
+	await get_tree().process_frame
+	check(tabs.tab_count == count - 1, "close button at %s mouse %s active %d" % [rect, tabs.get_local_mouse_position(), tabs.current_tab])
+	check(tabs.current_tab == active - 1 and editor._current == second and editor.has_unsaved_changes(first) and Workspace.read_file(first) == long_text, "closing a background tab retains the draft off disk")
+	editor.open_file(first)
+	check("!" in editor._code.text, "reopening restores a closed draft")
+	check(DirAccess.remove_absolute(Workspace.resolve(first)) == OK, "remove a fixture externally")
+	editor._on_repo_changed()
+	_key(KEY_S, true)
+	check(not editor._code.editable and editor.has_unsaved_changes(first) and not FileAccess.file_exists(Workspace.resolve(first)), "missing file stays read-only without losing or writing a draft")
+	Workspace.write_file(first, long_text)
+	editor._on_repo_changed()
+	_key(KEY_S, true)
+	check(editor._code.editable and not editor.has_unsaved_changes(first) and "!" in Workspace.read_file(first), "Ctrl+S saves only the restored file")
+	for path in editor._paths.duplicate():
+		editor.open_file(path)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(tabs.tab_count > 8 and tabs.get_offset_buttons_visible() and tabs.get_tab_rect(tabs.current_tab).end.x <= tabs.size.x, "many tabs scroll to the active file")
+	check(editor.size.x <= 700 and editor.size.y <= 400 and editor._code.size.y >= 100 and tabs.get_global_rect().end.x <= editor.get_global_rect().end.x, "tab overflow fits the compact editor")
+	for i in tabs.tab_count:
+		_key(KEY_F4, true)
+	check(tabs.tab_count == 0 and editor._current == "" and not editor._code.editable, "last close leaves a safe empty editor")
+	_key(KEY_P, true)
+	await get_tree().process_frame
+	_type_query("README.md")
+	await get_tree().process_frame
+	_key(KEY_ENTER)
+	check(tabs.tab_count == 1 and editor._current == "README.md", "quick open works from empty state (%s, %s)" % [editor._query.text, editor._current])
+
+
 func _run() -> void:
 	if not String(ProjectSettings.get_setting("application/config/name")).begins_with("codien-gameplay-qa-"):
 		get_tree().quit(2)
@@ -39,12 +203,66 @@ func _run() -> void:
 		Engine.time_scale = 0.0
 		Story.start_new()
 		check(not Game.state["chat"].any(func(m: Dictionary) -> bool: return m["key"] == "d1_hello"), "checkpoint precedes the first delayed choice")
+		var editor := Editor.new()
+		add_child(editor)
+		editor._code.insert_text_at_caret(DRAFT)
+		await get_tree().process_frame
+		check(editor.has_unsaved_changes("README.md") and DRAFT not in Workspace.read_file("README.md"), "typing creates a draft without writing the Git file")
+		editor.open_file("package.json")
+		editor._code.insert_text_at_caret(DRAFT)
+		_key(KEY_F4, true)
+		check(editor._current == "README.md" and editor.has_unsaved_changes("package.json"), "closing a dirty active tab keeps its draft")
 		Game._save()
 		await finish()
 		return
 	Engine.time_scale = 8.0
 	check(Game.load_game(), "loaded the previous process's checkpoint")
 	check((await Workspace.prepare())["ok"], "mounted the previous process's Git workspace")
+	var restored := Editor.new()
+	add_child(restored)
+	check(restored._code.text.begins_with(DRAFT) and restored.has_unsaved_changes("README.md"), "a real process restart restores the pending editor draft")
+	check(restored._tabs.tab_count == 1 and restored.has_unsaved_changes("package.json") and DRAFT not in Workspace.read_file("package.json"), "closed drafts survive restart while tabs reset")
+	await _quick_open_checks(restored)
+	check((await Workspace.git(["switch", "-c", "qa/draft-other"]))["code"] == 0, "make a separate checkout for the branching check")
+	check(restored._quick.visible and restored._results.get_item_text(0) == "README.md", "branch switch updates filtered draft markers")
+	check(not restored.has_unsaved_changes("package.json"), "other checkout hides closed drafts")
+	_key(KEY_ESCAPE)
+	check(DRAFT not in restored._code.text, "a draft belonging to main does not appear on another branch")
+	check((await Workspace.git(["switch", "main"]))["code"] == 0, "return to the checkout that owns the draft")
+	check(restored._code.text.begins_with(DRAFT), "returning to the branch restores its draft")
+	restored.open_file("package.json")
+	check(restored._code.text.begins_with(DRAFT), "closed background draft reopens on its own branch after restart")
+	restored.open_file("README.md")
+	var original := Workspace.read_file("README.md")
+	check(Workspace.write_file("README.md", original + "\nNew disk version\n"), "simulate disk changes from another app")
+	restored.save()
+	check(restored._conflict.visible and "New disk version" in Workspace.read_file("README.md"), "ordinary save preserves the external edit and shows a conflict")
+	restored._overwrite.pressed.emit()
+	restored.open_file("package.json")
+	check(not restored._conflict.visible and restored._resolution == "", "switching tabs clears a pending overwrite")
+	restored.open_file("README.md")
+	check(restored._conflict.visible and restored._resolution == "" and "New disk version" in Workspace.read_file("README.md"), "returning rechecks the disk without carrying confirmation")
+	restored._discard.pressed.emit()
+	check(restored.has_unsaved_changes("README.md"), "discard first asks for confirmation")
+	restored._discard.pressed.emit()
+	check(not restored.has_unsaved_changes("README.md") and "New disk version" in restored._code.text, "confirmed discard loads the disk version")
+	Workspace.write_file("README.md", original)
+	await _tab_checks(restored)
+	restored.queue_free()
+	await get_tree().process_frame
+	var language := Game.lang
+	Game.lang = "en"
+	var english := Editor.new()
+	add_child(english)
+	english.size = Vector2(700, 400)
+	english.open_file("package.json")
+	_key(KEY_F, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	check(english._find_bar.visible and english._discard.visible and english.size.x <= 700 and english.size.y <= 400 and english._code.size.y >= 100, "English find bar and draft actions fit with tabs")
+	english.queue_free()
+	Game.lang = language
+	await get_tree().process_frame
 	await Story.resume()
 	check(Game.pending_choice("d1_hello"), "the missing welcome choice is restored after process restart")
 	var welcome_count: int = Game.state["chat"].filter(func(m: Dictionary) -> bool: return m["key"] == "d1_hello").size()

@@ -5,11 +5,13 @@ const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Icon := preload("res://scripts/ui/icon.gd")
 const DeskItems := preload("res://scripts/room/desk_items.gd")
 const OrgBoard := preload("res://scripts/apps/org_board.gd")
+const StatsPanel := preload("res://scripts/apps/mission_stats_panel.gd")
 
 var _root: VBoxContainer
 var _desk_section: Control
 var _confirm := false
 var _board_open := false
+var _stats_page := -1
 
 
 func _ready() -> void:
@@ -21,8 +23,11 @@ func _ready() -> void:
 	Game.relation_changed.connect(func(_n: String, _k: String, _d: int) -> void: _render())
 	Story.objectives_changed.connect(_render)
 	Game.event.connect(func(kind: String, _d: Dictionary) -> void:
-		if kind in ["achievement", "skill_up"] and is_visible_in_tree():
+		if _stats_page >= 0 or (kind in ["achievement", "skill_up"] and is_visible_in_tree()):
 			_render())
+	Game.time_changed.connect(func(_day: int, _minutes: int) -> void:
+		if _stats_page >= 0:
+			_render(), CONNECT_DEFERRED)
 	Game.wallet_changed.connect(_render)
 	Cases.changed.connect(_render)
 	_render()
@@ -37,6 +42,7 @@ func open_board(target: String) -> void:
 	if target != "org" or not board_available():
 		return
 	_board_open = true
+	_stats_page = -1
 	_render()
 	scroll_vertical = 0
 
@@ -45,8 +51,21 @@ func board() -> Node:
 	return _root.get_child(0) if _board_open and _root.get_child_count() > 0 else null
 
 
+func _show_stats(page: int) -> void:
+	_stats_page = page
+	_render()
+	scroll_vertical = 0
+
+
 func _render() -> void:
 	UITheme.clear(_root)
+	if _stats_page >= 0:
+		var stats := StatsPanel.new()
+		stats.back_requested.connect(_show_stats.bind(-1))
+		stats.page_requested.connect(_show_stats)
+		stats.display(_stats_page)
+		_root.add_child(stats)
+		return
 	if _board_open:
 		var view := OrgBoard.new()
 		view.back_requested.connect(func() -> void:
@@ -63,6 +82,8 @@ func _render() -> void:
 		_root.add_child(org)
 	# Profile
 	var prof := UITheme.card_info(16, 12)
+	var prof_col := UITheme.vbox(12)
+	prof.add_child(prof_col)
 	var pr := UITheme.hbox(14)
 	pr.add_child(UITheme.avatar("me", 52))
 	var pv := UITheme.vbox(2)
@@ -78,14 +99,22 @@ func _render() -> void:
 	prog.add_child(UITheme.label(Game.L("CHAPTER %d 진행도  %d / %d", "CHAPTER %d progress  %d / %d") % [Game.chapter(), done, total], 12, UITheme.TEXT2))
 	if not Story.Chapters.DATA[Game.chapter()]["complete"]:
 		prog.add_child(UITheme.label(Game.L("현재 %d / %d개 업무 제공", "%d of %d tasks available") % [available.size(), Story.Chapters.DATA[Game.chapter()]["planned"]], 11, UITheme.MUTED))
-	prog.add_child(UITheme.bar(100.0 * done / maxf(total, 1), UITheme.ACCENT, 200))
+	prog.add_child(UITheme.bar(100.0 * done / maxf(total, 1), UITheme.ACCENT, 200, 8))
 	pr.add_child(prog)
-	prof.add_child(pr)
-	_root.add_child(prof)
-	var desk_link := UITheme.button(Game.L("내 책상", "My desk"))
-	desk_link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	prof_col.add_child(pr)
+	var quick_row := UITheme.hbox(8)
+	var stats_link := UITheme.button(Game.L("업무 통계", "Mission statistics"))
+	stats_link.name = "OpenMissionStats"
+	stats_link.pressed.connect(_show_stats.bind(0))
+	quick_row.add_child(stats_link)
+	var desk_link := UITheme.button(Game.L("내 책상 설정", "My desk"))
 	desk_link.pressed.connect(func() -> void: ensure_control_visible(_desk_section))
-	_root.add_child(desk_link)
+	quick_row.add_child(desk_link)
+	var arrange_quick := UITheme.button(Game.L("책상 배치 미리보기", "Arrange desk"), "primary")
+	arrange_quick.pressed.connect(func() -> void: Game.emit_event("desk_studio_requested"))
+	quick_row.add_child(arrange_quick)
+	prof_col.add_child(quick_row)
+	_root.add_child(prof)
 	_root.add_child(preload("res://scripts/apps/career_panel.gd").dashboard())
 	var record: Control = preload("res://scripts/apps/evidence_panel.gd").dashboard()
 	if record != null:
@@ -184,9 +213,14 @@ func _render() -> void:
 	_root.add_child(_desk_section)
 
 	# Settings
-	_root.add_child(UITheme.label(Game.L("설정", "Settings"), 12, UITheme.MUTED))
+	var settings_card := UITheme.card_info(16, 12)
+	var sv := UITheme.vbox(10)
+	settings_card.add_child(sv)
+	sv.add_child(UITheme.bold(Game.L("설정 및 환경", "Settings & Atmosphere"), 16))
 	var srow := UITheme.hbox(10)
-	srow.add_child(UITheme.label("Language / 언어", 13, UITheme.TEXT2))
+	var sl := UITheme.label("Language / 언어", 13, UITheme.TEXT2)
+	sl.custom_minimum_size.x = 110
+	srow.add_child(sl)
 	for pair in [["ko", "한국어"], ["en", "English"]]:
 		var b := UITheme.button(pair[1], "primary" if Game.lang == pair[0] else "default")
 		var code: String = pair[0]
@@ -197,7 +231,7 @@ func _render() -> void:
 			Game._save()
 			get_tree().reload_current_scene())
 		srow.add_child(b)
-	_root.add_child(srow)
+	sv.add_child(srow)
 	# Screen colours: paper (light) or ink (dark). The screen rebuilds, like a language change.
 	var trow := UITheme.hbox(10)
 	var tl := UITheme.label(Game.L("화면", "Screen"), 13, UITheme.TEXT2)
@@ -214,7 +248,37 @@ func _render() -> void:
 			Game._save()
 			get_tree().reload_current_scene())
 		trow.add_child(b)
-	_root.add_child(trow)
+	sv.add_child(trow)
+	# Desktop wallpaper style (updates immediately without reloading)
+	var wprow := UITheme.hbox(8)
+	var wpl := UITheme.label(Game.L("바탕화면", "Wallpaper"), 13, UITheme.TEXT2)
+	wpl.custom_minimum_size.x = 110
+	wprow.add_child(wpl)
+	for pair in [["paper_grid", Game.L("종이 격자", "Paper grid")], ["horizon", Game.L("지평선", "Horizon")],
+			["blueprint", Game.L("블루프린트", "Blueprint")], ["minimal", Game.L("미니멀", "Minimal")]]:
+		var b := UITheme.button(pair[1], "primary" if UITheme.wallpaper == pair[0] else "default")
+		var choice: String = pair[0]
+		b.pressed.connect(func() -> void:
+			UITheme.save_wallpaper(choice)
+			Game.emit_event("wallpaper_changed", {"wallpaper": choice})
+			_render())
+		wprow.add_child(b)
+	sv.add_child(wprow)
+	# Window weather atmosphere (updates immediately)
+	var wxrow := UITheme.hbox(8)
+	var wxl := UITheme.label(Game.L("창밖 날씨", "Window weather"), 13, UITheme.TEXT2)
+	wxl.custom_minimum_size.x = 110
+	wxrow.add_child(wxl)
+	for pair in [["auto", Game.L("자동", "Auto")], ["clear", Game.L("맑음", "Clear")],
+			["cloudy", Game.L("구름", "Cloudy")], ["rain", Game.L("비", "Rain")]]:
+		var b := UITheme.button(pair[1], "primary" if UITheme.weather == pair[0] else "default")
+		var choice: String = pair[0]
+		b.pressed.connect(func() -> void:
+			UITheme.save_weather(choice)
+			Game.emit_event("atmosphere_changed", {"weather": choice})
+			_render())
+		wxrow.add_child(b)
+	sv.add_child(wxrow)
 	var wrow := UITheme.hbox(10)
 	var wl := UITheme.label(Game.L("딴짓 단속 이벤트", "Boss walk-by event"), 13, UITheme.TEXT2)
 	wl.custom_minimum_size.x = 110
@@ -225,7 +289,7 @@ func _render() -> void:
 	wcheck.toggled.connect(func(on: bool) -> void: Game.set_walkby(on))
 	wrow.add_child(wcheck)
 	wrow.add_child(UITheme.label(Game.L("끄면 딴짓을 해도 상사가 지나가지 않아요.", "When off, nobody walks by while you browse."), 11, UITheme.MUTED))
-	_root.add_child(wrow)
+	sv.add_child(wrow)
 	for vol in [["music", Game.L("음악", "Music")], ["sfx", Game.L("효과음", "Sound effects")], ["ambience", Game.L("사무실 소리", "Office ambience")]]:
 		var vrow := UITheme.hbox(10)
 		var vl := UITheme.label(vol[1], 13, UITheme.TEXT2)
@@ -250,11 +314,11 @@ func _render() -> void:
 			Sfx.apply_volumes()
 			Sfx.save_settings())
 		vrow.add_child(slider)
-		_root.add_child(vrow)
-	_root.add_child(UITheme.label(Game.L("이미 받은 메시지는 두 언어로 저장되어 바로 바뀝니다. 회사 저장소의 코드 언어는 처음 만들 때 정해집니다.",
+		sv.add_child(vrow)
+	sv.add_child(UITheme.label(Game.L("이미 받은 메시지는 두 언어로 저장되어 바로 바뀝니다. 회사 저장소의 코드 언어는 처음 만들 때 정해집니다.",
 		"Messages switch instantly. The company repo's code language is fixed when it is created."), 11, UITheme.MUTED))
 
-	var reset := UITheme.button(Game.L("정말 처음부터 다시 시작할까요? (회사 저장소와 진행이 모두 지워집니다)", "Really start over? (The company repo and all progress will be deleted)") if _confirm else Game.L("처음부터 다시 시작", "Start over"), "danger" if _confirm else "default")
+	var reset := UITheme.button((Game.L("슬롯 %d의 저장과 저장소를 보관하고 다시 시작할까요? (수동 복구만 가능)", "Archive slot %d and its repo, then restart? (Manual recovery only)") if _confirm else Game.L("슬롯 %d 처음부터 다시 시작", "Start slot %d over")) % Workspace.slot, "danger" if _confirm else "default")
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	reset.pressed.connect(func() -> void:
 		if not _confirm:
@@ -263,7 +327,8 @@ func _render() -> void:
 			return
 		if Game.new_game():
 			get_tree().reload_current_scene())
-	_root.add_child(reset)
+	sv.add_child(reset)
+	_root.add_child(settings_card)
 
 
 ## "Now" card: the current task and its next step, the one thing that needs the player.
@@ -285,11 +350,11 @@ func _render_now() -> void:
 
 ## My desk: pick the keyboard, mouse, mug and plant. Locked items say how to unlock them.
 func _desk_panel() -> Control:
-	var box := UITheme.panel(UITheme.BG2, 12, 14, Color(0, 0, 0, 0))
+	var box := UITheme.card_info(16, 12)
 	var v := UITheme.vbox(10)
 	box.add_child(v)
 	var head := UITheme.hbox(8)
-	head.add_child(UITheme.label(Game.L("내 책상", "My desk"), 12, UITheme.TEXT2))
+	head.add_child(UITheme.bold(Game.L("내 책상", "My desk"), 16))
 	head.add_child(UITheme.spacer())
 	var reload := UITheme.button(Game.L("내 에셋 다시 읽기", "Reload my assets"))
 	reload.tooltip_text = DeskItems.CUSTOM_DIR

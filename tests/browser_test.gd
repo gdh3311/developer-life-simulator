@@ -2,6 +2,7 @@ extends Node
 ## Covers the Browser through its real workstation window and interactive controls.
 
 const Desktop := preload("res://scripts/desktop/desktop.gd")
+const Solutions := preload("res://tests/chapter_solutions.gd")
 const Art := preload("res://scripts/ui/illustrations.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 
@@ -203,7 +204,12 @@ func _run() -> void:
 	Game.lang = "ko"
 	Story.start_new()
 	await pause(1.5)
-	desktop.open_resource("chat", "dm:alex")
+	var start_action := find_button(desktop._guide, "TeamChat 열기")
+	check(start_action != null, "the tutorial provides a direct action for the next step")
+	if start_action != null:
+		start_action.pressed.emit()
+	var chat = desktop._find_method(desktop._open.get("chat", desktop), "open_channel")
+	check(chat != null and chat._channel == "dm:alex", "the tutorial opens Alex's DM directly")
 	await pause(0.25)
 	var alex_link := find_button(desktop._open["chat"], "첫 출근 안내 열기")
 	check(alex_link != null, "Alex's real welcome message contains a working intranet link")
@@ -230,7 +236,90 @@ func _run() -> void:
 	source.pressed.emit()
 	var editor = desktop._find_method(desktop._open["ide"], "open_file")
 	check(desktop.top_window_app() == "ide" and editor._current == "src/orders/orders.ts", "the product page opens the source in DevIDE")
+	desktop.open_resource("codehub", "")
+	var hub = desktop._find_method(desktop._open["codehub"], "open_ci")
+	var new_pr := find_button(hub, "+  새 Pull Request")
+	new_pr.pressed.emit()
+	var draft_title: LineEdit = hub._right.find_children("*", "LineEdit", true, false)[0]
+	var draft_body: TextEdit = hub._right.find_children("*", "TextEdit", true, false)[0]
+	draft_title.text = "Player-written PR title"
+	draft_body.text = "Keep my PR description."
+	CodeHub.prs_changed.emit()
+	await get_tree().process_frame
+	check(is_instance_valid(draft_title) and draft_title.is_inside_tree() and draft_title.text == "Player-written PR title", "a background PR update preserves the open form")
+	var recheck := find_button(hub, "브랜치 다시 확인")
+	var branch_deadline := Time.get_ticks_msec() + 4000
+	while (recheck == null or not recheck.is_visible_in_tree()) and Time.get_ticks_msec() < branch_deadline:
+		await get_tree().process_frame
+		recheck = find_button(hub, "브랜치 다시 확인")
+	check(recheck != null and recheck.is_visible_in_tree(), "the empty branch list offers a way to recheck")
+	if recheck != null and recheck.is_visible_in_tree():
+		recheck.pressed.emit()
+		while is_instance_valid(recheck) and recheck.disabled and Time.get_ticks_msec() < branch_deadline + 4000:
+			await get_tree().process_frame
+		check(is_instance_valid(draft_title) and draft_title.text == "Player-written PR title" and draft_body.text == "Keep my PR description.", "rechecking branches keeps both fields")
+	var p := CodeHub._new_pr("me", "fix/ci-example", "Sample failed CI", "", "daniel")
+	p["ci"]["state"] = "fail"
+	Story.active.data()["pr"] = p["id"]
+	var next: Dictionary = desktop.next_action(Story.active)
+	check(next.get("target") == "ci:%d" % int(p["id"]), "a failed mission PR offers a direct CI action")
+	desktop.open_resource(next["app"], next["target"])
+	check(hub._tab == 2 and hub._selected == int(p["id"]), "the action opens the selected PR's CI results")
 
+	p["state"] = "merged"
+	Game.state["story"]["d1_02"] = {"status": "done", "obj": {}, "data": {"pr": p["id"]}}
+	Story.active = null
+	Game.finish_day()
+	desktop._show_day_summary()
+	if "--screenshots" in OS.get_cmdline_user_args():
+		await pause(0.45)
+		await capture("first_day_summary")
+	var tomorrow := find_button(desktop._overlay, "제보 화면 미리 보기")
+	check(tomorrow != null, "clocking out on day one offers a preview of tomorrow's report")
+	if tomorrow != null:
+		tomorrow.pressed.emit()
+	var preview = desktop._find_method(browser._body, "_compare")
+	check(desktop._overlay == null and desktop.top_window_app() == "browser" and preview != null and Game.day() == 1,
+		"preview opens the reported profile without advancing the day")
+	if preview != null:
+		await preview._compare()
+		check(preview._result.get("reported", [null, null])[1] == "undefined Choi", "the reported profile runs the original TypeScript")
+		check(preview._result.get("saved") == preview._result.get("reported"), "unchanged local code reproduces the reported profiles")
+		editor.open_file("src/users/displayName.ts")
+		editor._code.text = Solutions.NAME
+		editor.save()
+		check(preview._result.is_empty(), "saving the profile source invalidates the previous comparison")
+		await preview._compare()
+		check(preview._result.get("saved", [null, null])[1] == "Choi" and preview._result["reported"][1] == "undefined Choi",
+			"rerunning shows the real saved fix beside the original output")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var first_result := preview._table.get_child(0) as Control
+		var viewport_rect: Rect2 = browser._scroll.get_global_rect()
+		var result_rect := first_result.get_global_rect()
+		check(viewport_rect.grow(1.0).encloses(result_rect),
+			"the first comparison stays visible in the compact browser after running")
+		if "--screenshots" in OS.get_cmdline_user_args():
+			var profile_window = desktop._open["browser"]
+			if not profile_window._maximized:
+				profile_window._maximize_button.pressed.emit()
+				await pause(0.23)
+			browser._scroll.scroll_vertical = 0
+			await capture("profile_comparison")
+		Game.state["story"]["d2_05"] = {"status": "active", "obj": {}, "data": {}}
+		desktop.open_resource("browser", "portal/start")
+		desktop.open_resource("browser", "portal/profile")
+		preview = desktop._find_method(browser._body, "_compare")
+		editor._code.text = Solutions.NICKNAME
+		editor.save()
+		await preview._compare()
+		var reported: Array = preview._result.get("reported", [])
+		var saved: Array = preview._result.get("saved", [])
+		check(preview._case.selected == 1 and reported.size() == 6 and saved.size() == 6 and reported[4] == "  soso  " and saved[4] == "soso" and saved[5] == "Mina Choi",
+			"the later report compares real nickname inputs and keeps the original case selectable")
+
+	while Workspace.active_jobs > 0:
+		await get_tree().process_frame
 	Sfx.stop_all()
 	await pause(0.12)
 	print("BROWSER_QA: %d checks, %d failures" % [_checks, _failures])

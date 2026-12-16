@@ -24,6 +24,8 @@ func _ready() -> void:
 	var lv := UITheme.vbox(8)
 	var new_btn := UITheme.button(Game.L("+  새 Pull Request", "+  New Pull Request"), "primary")
 	new_btn.pressed.connect(func() -> void:
+		if _mode == "new":
+			return
 		_mode = "new"
 		_render())
 	lv.add_child(new_btn)
@@ -34,7 +36,11 @@ func _ready() -> void:
 	_right = UITheme.vbox(0)
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_right)
-	CodeHub.prs_changed.connect(_render)
+	CodeHub.prs_changed.connect(func() -> void:
+		if _mode == "new":
+			_render_list()
+		else:
+			_render())
 	CodeHub.pr_changed.connect(func(id: int) -> void:
 		_render_list()
 		if _mode == "pr" and id == _selected:
@@ -47,13 +53,26 @@ func _ready() -> void:
 
 
 func open_mission_diff(mission_id: String) -> void:
-	for p in CodeHub.prs():
+	var prs: Array = CodeHub.prs().duplicate()
+	prs.reverse()
+	for p in prs:
 		if p.get("mission", "") == mission_id:
-			_selected = int(p["id"])
-			_mode = "pr"
-			_tab = 1
-			_render()
+			_open_pr_tab(int(p["id"]), 1)
 			return
+
+
+func open_ci(pr_id: int) -> void:
+	if not CodeHub.get_pr(pr_id).is_empty():
+		_open_pr_tab(pr_id, 2)
+
+
+func _open_pr_tab(pr_id: int, tab: int) -> void:
+	if _selected != pr_id:
+		_picked.clear()
+	_selected = pr_id
+	_mode = "pr"
+	_tab = tab
+	_render()
 
 
 func _report_diff(p: Dictionary) -> void:
@@ -73,12 +92,20 @@ func _render() -> void:
 			UITheme.clear(_right)
 			var c := CenterContainer.new()
 			c.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			var v := UITheme.vbox(8)
-			var ic := Icon.make("pr", UITheme.MUTED, 40)
+			var card := UITheme.card_info(28, 14)
+			card.custom_minimum_size.x = 380
+			var v := UITheme.vbox(10)
+			var ic := Icon.make("pr", UITheme.ACCENT, 40)
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			v.add_child(ic)
-			v.add_child(UITheme.label(Game.L("작업 브랜치를 push 한 뒤 '새 Pull Request'를 만드세요.", "Push a working branch, then create a 'New Pull Request'."), 13, UITheme.MUTED))
-			c.add_child(v)
+			var h := UITheme.bold(Game.L("Pull Request 대기 중", "Ready for a Pull Request"), 16)
+			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(h)
+			var sub := UITheme.wrap(Game.L("작업 브랜치를 push 한 뒤 왼쪽의 '새 Pull Request'를 만들어 코드 리뷰와 CI를 시작하세요.", "Push a working branch, then click 'New Pull Request' on the left to start CI and code review."), 13, UITheme.TEXT2)
+			sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			v.add_child(sub)
+			card.add_child(v)
+			c.add_child(card)
 			_right.add_child(c)
 
 
@@ -98,8 +125,15 @@ func _render_list() -> void:
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.custom_minimum_size.y = 58
 		var sel: bool = _mode == "pr" and int(p["id"]) == _selected
-		b.add_theme_stylebox_override("normal", UITheme.box(UITheme.BG3 if sel else Color(0, 0, 0, 0), 8, UITheme.ACCENT if sel else Color(0, 0, 0, 0), 8))
-		b.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.05), 8, Color(0, 0, 0, 0), 8))
+		var needs: bool = p["state"] == "open" and p["flags"].get("needs_my_comment", false)
+		var ci_fail: bool = p["state"] == "open" and p["ci"]["state"] == "fail"
+		var urgent := needs or ci_fail
+		var item_sb := UITheme.box(UITheme.ACCENT_SOFT if (urgent and not sel) else (UITheme.RAISED if sel else Color(0, 0, 0, 0)), 8, UITheme.ACCENT if sel else (UITheme.ERR if ci_fail else (UITheme.WARN if needs else Color(0, 0, 0, 0))), 8)
+		if urgent and not sel:
+			item_sb.set_border_width_all(0)
+			item_sb.border_width_left = 3
+		b.add_theme_stylebox_override("normal", item_sb)
+		b.add_theme_stylebox_override("hover", UITheme.box(UITheme.wash(0.06), 8, Color(0, 0, 0, 0), 8))
 		var v := UITheme.vbox(3)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -114,10 +148,9 @@ func _render_list() -> void:
 		top.add_child(t)
 		v.add_child(top)
 		var sub := "%s · %s" % [_who(p["author"]), p["branch"]]
-		var needs: bool = p["state"] == "open" and p["flags"].get("needs_my_comment", false)
 		if needs:
 			sub = Game.L("코멘트 요청됨 · ", "Comments requested · ") + sub
-		v.add_child(UITheme.label(sub, 11, UITheme.WARN if needs else UITheme.MUTED))
+		v.add_child(UITheme.label(sub, 11, UITheme.tint(UITheme.WARN) if needs else (UITheme.ERR if ci_fail else UITheme.MUTED)))
 		b.add_child(v)
 		var id := int(p["id"])
 		b.pressed.connect(func() -> void:
@@ -144,7 +177,7 @@ func _state_icon(p: Dictionary) -> Control:
 func _render_new() -> void:
 	UITheme.clear(_right)
 	var v := UITheme.vbox(10)
-	_right.add_child(UITheme.margin(v, 20))
+	_right.add_child(UITheme.scroll(UITheme.margin(v, 20)))
 	v.add_child(UITheme.bold(Game.L("새 Pull Request", "New Pull Request"), 18))
 	v.add_child(UITheme.label(Game.L("원격(origin)에 push 된 작업 브랜치를 main에 병합해 달라고 요청합니다.", "Ask for a branch pushed to origin to be merged into main."), 12, UITheme.MUTED))
 	v.add_child(UITheme.label(Game.L("브랜치", "Branch"), 12, UITheme.TEXT2))
@@ -160,7 +193,7 @@ func _render_new() -> void:
 	body.placeholder_text = Game.L("무엇을, 왜 바꿨는지. 어떻게 테스트했는지.", "What changed and why. How you tested it.")
 	body.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	v.add_child(body)
-	var err := UITheme.label("", 12, UITheme.ERR)
+	var err := UITheme.wrap("", 12, UITheme.ERR)
 	var row := UITheme.hbox(10)
 	var create := UITheme.button(Game.L("PR 만들기", "Create PR"), "ok")
 	create.custom_minimum_size = Vector2(130, 36)
@@ -170,32 +203,50 @@ func _render_new() -> void:
 		_mode = "pr" if _selected > 0 else "empty"
 		_render())
 	row.add_child(cancel)
-	row.add_child(err)
 	v.add_child(row)
-
-	var candidates: Array = await CodeHub.pr_candidates()
-	if not is_instance_valid(branch):
-		return
-	if candidates.is_empty():
-		branch.add_item(Game.L("(push 된 작업 브랜치 없음)", "(no pushed branches)"))
-		branch.disabled = true
-		create.disabled = true
-		err.text = Game.L("먼저 작업 브랜치를 만들어 git push 하세요.", "Create a branch and git push it first.")
-	for c in candidates:
-		branch.add_item(c)
-	for i in branch.item_count:
-		if branch.get_item_text(i) == Workspace.branch:
-			branch.select(i)
+	v.add_child(err)
+	create.disabled = true
+	var suggested_title := [""]
 	var fill_title := func() -> void:
-		if branch.disabled:
+		var branch_name := branch.get_item_text(branch.selected)
+		var commits := await Workspace.pr_commits(branch_name)
+		if not commits.is_empty() and is_instance_valid(branch) and branch.is_inside_tree() and branch.get_item_text(branch.selected) == branch_name:
+			if title.text == "" or title.text == suggested_title[0]:
+				suggested_title[0] = String(commits[0]).get_slice("|", 2)
+				title.text = suggested_title[0]
+	var help := HFlowContainer.new()
+	help.hide()
+	v.add_child(help)
+	if desktop != null:
+		var pork := UITheme.button(Game.L("Pork Git 열기", "Open Pork Git"))
+		pork.pressed.connect(desktop.open_resource.bind("pork", ""))
+		help.add_child(pork)
+	var refresh := UITheme.button(Game.L("브랜치 다시 확인", "Check branches again"))
+	help.add_child(refresh)
+	var refresh_branches := func() -> void:
+		refresh.disabled = true
+		var candidates: Array = await CodeHub.pr_candidates()
+		if not is_instance_valid(branch) or not branch.is_inside_tree():
 			return
-		var commits := await Workspace.pr_commits(branch.get_item_text(branch.selected))
-		if not commits.is_empty() and is_instance_valid(title) and title.text == "":
-			title.text = String(commits[0]).get_slice("|", 2)
-	branch.item_selected.connect(func(_i: int) -> void:
-		title.text = ""
-		fill_title.call())
-	fill_title.call()
+		refresh.disabled = false
+		branch.clear()
+		branch.disabled = candidates.is_empty()
+		help.visible = candidates.is_empty()
+		create.disabled = candidates.is_empty()
+		if candidates.is_empty():
+			branch.add_item(Game.L("(push 된 작업 브랜치 없음)", "(no pushed branches)"))
+			err.text = Game.L("먼저 작업 브랜치를 만들어 git push 하세요.", "Create a branch and git push it first.")
+			return
+		err.text = ""
+		for candidate in candidates:
+			branch.add_item(candidate)
+		for i in branch.item_count:
+			if branch.get_item_text(i) == Workspace.branch:
+				branch.select(i)
+		fill_title.call()
+	refresh.pressed.connect(refresh_branches)
+	branch.item_selected.connect(func(_i: int) -> void: fill_title.call())
+	refresh_branches.call()
 	create.pressed.connect(func() -> void:
 		if _busy:
 			return
@@ -203,6 +254,8 @@ func _render_new() -> void:
 		create.disabled = true
 		var r := await CodeHub.open_pr(branch.get_item_text(branch.selected), title.text, body.text)
 		_busy = false
+		if not is_instance_valid(create) or create.is_queued_for_deletion() or _mode != "new":
+			return
 		if not r["ok"]:
 			err.text = r["error"]
 			create.disabled = false
@@ -327,7 +380,10 @@ func _comment_box(from: String, time: String, text: String) -> Control:
 	head.add_child(UITheme.bold(Game.npc_name(from), 13))
 	head.add_child(UITheme.label(time, 11, UITheme.MUTED))
 	col.add_child(head)
-	var bubble := UITheme.panel(UITheme.BG3, 8, 10, UITheme.wash(0.05))
+	var bubble := UITheme.card_info(10, 8)
+	var bsb := bubble.get_theme_stylebox("panel") as StyleBoxFlat
+	bsb.border_color = UITheme.LINE
+	bsb.set_border_width_all(1)
 	bubble.add_child(UITheme.wrap(text, 13, UITheme.TEXT))
 	col.add_child(bubble)
 	row.add_child(col)
@@ -343,6 +399,10 @@ func _ci_view(p: Dictionary) -> Control:
 			v.add_child(UITheme.label(Game.L("CI 실행 중... (테스트 + [CI] 추가 검증)", "CI running... (tests + [CI] extra checks)"), 13, UITheme.WARN))
 		_:
 			v.add_child(UITheme.bold(Game.L("성공 %d · 실패 %d", "%d passed · %d failed") % [int(ci["passed"]), int(ci["failed"])], 15, UITheme.OK if ci["state"] == "pass" else UITheme.ERR))
+			if ci["state"] == "fail" and p["state"] == "open" and p["author"] == "me":
+				v.add_child(UITheme.wrap(Game.L(
+					"아래의 실패 이유를 확인하세요. %s 브랜치에서 고쳐 커밋하고 push하면 이 PR에서 CI가 다시 실행됩니다.",
+					"Read the failures below. Commit your fix on %s and push it. CI reruns on this pull request.") % p["branch"], 13, UITheme.TEXT2))
 			if int(ci.get("hidden", 0)) > 0:
 				v.add_child(UITheme.label(Game.L("이 PR에는 [CI] 추가 검증 테스트 %d개 파일이 함께 실행되었습니다.", "This PR also ran %d [CI] extra check file(s).") % int(ci["hidden"]), 12, UITheme.MUTED))
 			if String(ci.get("error", "")) != "":
@@ -362,13 +422,19 @@ func _ci_view(p: Dictionary) -> Control:
 
 func _fill_diff(p: Dictionary, holder: VBoxContainer) -> void:
 	var id := int(p["id"])
+	var head: String = p["head"]
+	if head.is_empty():
+		holder.add_child(UITheme.margin(UITheme.label(Game.L("표시할 원격 커밋이 없습니다.", "No remote commit to compare."), 12, UITheme.MUTED), 14))
+		return
 	var cache: Dictionary = _diff_cache.get(id, {})
-	if cache.get("head", "") != p["head"] and not (p["state"] == "merged" and not cache.is_empty()):
+	if cache.get("head", "") != head and not (p["state"] == "merged" and not cache.is_empty()):
 		holder.add_child(UITheme.margin(UITheme.label(Game.L("변경 사항 불러오는 중...", "Loading changes..."), 12, UITheme.MUTED), 14))
 		var text := await Workspace.pr_diff(p["branch"])
-		cache = {"head": p["head"], "text": text}
+		if p["head"] != head:
+			return
+		cache = {"head": head, "text": text}
 		_diff_cache[id] = cache
-		if not is_instance_valid(holder):
+		if not is_instance_valid(holder) or not holder.is_inside_tree():
 			return
 		UITheme.clear(holder)
 	var selectable: bool = p["state"] == "open" and p["flags"].get("needs_my_comment", false)

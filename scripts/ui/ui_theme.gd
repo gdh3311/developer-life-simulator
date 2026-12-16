@@ -30,6 +30,8 @@ const MODES := {
 }
 
 static var mode := "dark"
+static var wallpaper := "paper_grid"
+static var weather := "auto"
 static var DESK: Color
 static var SURFACE: Color
 static var RAISED: Color
@@ -58,27 +60,58 @@ static var _cache := {}
 
 ## The player's screen choice is kept apart from the save (it is a device setting, like volume).
 const MODE_PATH := "user://ui_theme.json"
+const WALLPAPERS := ["paper_grid", "horizon", "blueprint", "minimal"]
+const WEATHERS := ["auto", "clear", "cloudy", "rain"]
 
 
 static func _static_init() -> void:
-	set_mode(saved_mode())
+	_load_prefs()
+	set_mode(mode)
+
+
+static func _load_prefs() -> void:
+	mode = "light"
+	wallpaper = "paper_grid"
+	weather = "auto"
+	if FileAccess.file_exists(MODE_PATH):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(MODE_PATH))
+		if typeof(data) == TYPE_DICTIONARY:
+			if MODES.has(String(data.get("mode", ""))):
+				mode = String(data["mode"])
+			if String(data.get("wallpaper", "")) in WALLPAPERS:
+				wallpaper = String(data["wallpaper"])
+			if String(data.get("weather", "")) in WEATHERS:
+				weather = String(data["weather"])
+
+
+static func _save_prefs() -> void:
+	var f := FileAccess.open(MODE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"mode": mode, "wallpaper": wallpaper, "weather": weather}))
+		f.close()
 
 
 ## Light (paper) unless the player chose dark in Dashboard settings.
 static func saved_mode() -> String:
-	if FileAccess.file_exists(MODE_PATH):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(MODE_PATH))
-		if typeof(data) == TYPE_DICTIONARY and MODES.has(String(data.get("mode", ""))):
-			return String(data["mode"])
-	return "light"
+	_load_prefs()
+	return mode
 
 
 static func save_mode(m: String) -> void:
-	var f := FileAccess.open(MODE_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify({"mode": m}))
-		f.close()
 	set_mode(m)
+	_save_prefs()
+
+
+static func save_wallpaper(wp: String) -> void:
+	if wp in WALLPAPERS:
+		wallpaper = wp
+		_save_prefs()
+
+
+static func save_weather(w: String) -> void:
+	if w in WEATHERS:
+		weather = w
+		_save_prefs()
 
 
 static func set_mode(m: String) -> void:
@@ -317,15 +350,16 @@ static func choice_header() -> Label:
 
 
 ## A horizontal bar for a 0..100 value.
-static func bar(value: float, color: Color, width := 120.0) -> Control:
+static func bar(value: float, color: Color, width := 120.0, height := 7.0) -> Control:
+	var r := int(ceilf(height / 2.0))
 	var back := Panel.new()
-	back.custom_minimum_size = Vector2(width, 6)
+	back.custom_minimum_size = Vector2(width, height)
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.add_theme_stylebox_override("panel", box(wash(0.08), 3))
+	back.add_theme_stylebox_override("panel", box(wash(0.09), r))
 	var fill := Panel.new()
-	fill.add_theme_stylebox_override("panel", box(color, 3))
+	fill.add_theme_stylebox_override("panel", box(tint(color) if is_light() else color, r))
 	fill.anchor_bottom = 1.0
-	fill.anchor_right = clampf(value / 100.0, 0.02, 1.0)
+	fill.anchor_right = clampf(value / 100.0, 0.02 if value > 0.0 else 0.0, 1.0)
 	back.add_child(fill)
 	return back
 

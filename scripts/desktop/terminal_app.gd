@@ -9,7 +9,7 @@ const HELP_EN := """[color=#9aa4b5]Commands[/color]
   cat <file>       print a file
   touch <file>     create an empty file      mkdir <dir>   create a folder
   pwd / whoami / clear / help
-[color=#6f7a8c]Tab completes commands, branches and paths · ↑/↓ history · Ctrl+L clear · Ctrl+C cancel[/color]"""
+[color=#6f7a8c]Tab completes commands, branches and paths · ↑/↓ history · Ctrl+R search · Ctrl+L clear · Ctrl+C cancel[/color]"""
 const HELP := """[color=#9aa4b5]명령어[/color]
   git <...>        Git 명령 (status, switch -c, add, commit -m, push, pull, log, blame, diff ...)
   npm test         테스트 실행 (test 로 줄여 써도 됨)
@@ -17,20 +17,65 @@ const HELP := """[color=#9aa4b5]명령어[/color]
   cat <파일>        파일 내용 보기
   touch <파일>      빈 파일 만들기        mkdir <폴더>   폴더 만들기
   pwd / whoami / clear / help
-[color=#6f7a8c]Tab 자동 완성(명령·브랜치·경로) · ↑/↓ 이전 명령 · Ctrl+L 화면 지우기 · Ctrl+C 입력 취소[/color]"""
+[color=#6f7a8c]Tab 자동 완성(명령·브랜치·경로) · ↑/↓ 이전 명령 · Ctrl+R 기록 검색 · Ctrl+L 화면 지우기 · Ctrl+C 입력 취소[/color]"""
 
 var _out: RichTextLabel
 var _prompt: Label
+var _branch_chip: Label
 var _input: LineEdit
 var _history: Array[String] = []
 var _history_pos := 0
+var _draft := ""
+var _draft_caret := 0
+var _preview: Label
+var _search_original := ""
+var _search_caret := 0
+var _search_query := ""
+var _match_pos := -1
 var _busy := false
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.box(UITheme.SUNKEN, 0, Color(0, 0, 0, 0), 10))
-	var v := VBoxContainer.new()
+	add_theme_stylebox_override("panel", UITheme.box(UITheme.SUNKEN, 0, Color(0, 0, 0, 0), 0))
+	var v := UITheme.vbox(0)
 	add_child(v)
+
+	# Compact terminal status strip (branch badge + cwd + shortcut hint)
+	var header := PanelContainer.new()
+	var hsb := UITheme.box(UITheme.SURFACE, 0, UITheme.LINE, 0)
+	hsb.set_border_width_all(0)
+	hsb.border_width_bottom = 1
+	hsb.content_margin_left = 12
+	hsb.content_margin_right = 12
+	hsb.content_margin_top = 5
+	hsb.content_margin_bottom = 5
+	header.add_theme_stylebox_override("panel", hsb)
+	var hrow := UITheme.hbox(8)
+	_branch_chip = UITheme.label("main", 11, UITheme.tint(UITheme.ACCENT), true)
+	var bp := PanelContainer.new()
+	var bpsb := UITheme.box(UITheme.ACCENT_SOFT, 6, Color(UITheme.ACCENT, 0.35), 0)
+	bpsb.content_margin_left = 7
+	bpsb.content_margin_right = 7
+	bpsb.content_margin_top = 1
+	bpsb.content_margin_bottom = 1
+	bp.add_theme_stylebox_override("panel", bpsb)
+	bp.add_child(_branch_chip)
+	hrow.add_child(bp)
+	hrow.add_child(UITheme.label("~/commerce-api", 11, UITheme.TEXT2, true))
+	var hint := UITheme.label(Game.L("Ctrl+R 기록 검색 · ↑↓ 기록 · Tab 완성 · Ctrl+L 지우기", "Ctrl+R search · ↑↓ history · Tab complete · Ctrl+L clear"), 10, UITheme.MUTED)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint.tooltip_text = hint.text
+	hrow.add_child(hint)
+	header.add_child(hrow)
+	v.add_child(header)
+
+	var body := UITheme.vbox(4)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var bm := UITheme.margin(body, 10)
+	bm.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(bm)
 
 	_out = RichTextLabel.new()
 	_out.bbcode_enabled = true
@@ -39,7 +84,12 @@ func _ready() -> void:
 	_out.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_out.add_theme_font_override("normal_font", UITheme.font(true))
 	_out.add_theme_font_size_override("normal_font_size", 14)
-	v.add_child(_out)
+	body.add_child(_out)
+
+	_preview = UITheme.label("", 14, UITheme.TEXT, true)
+	_preview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_preview.hide()
+	body.add_child(_preview)
 
 	var row := HBoxContainer.new()
 	_prompt = UITheme.label("", 14, UITheme.OK, true)
@@ -47,13 +97,15 @@ func _ready() -> void:
 	_input = LineEdit.new()
 	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_input.flat = true
+	_input.keep_editing_on_text_submit = true
 	_input.add_theme_font_override("font", UITheme.font(true))
 	_input.add_theme_font_size_override("font_size", 14)
 	_input.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_input.text_submitted.connect(_on_submit)
+	_input.text_changed.connect(_on_text_changed)
 	_input.gui_input.connect(_on_input_key)
 	row.add_child(_input)
-	v.add_child(row)
+	body.add_child(row)
 
 	_print("[color=#7c8698]%s[/color]" % Game.L("WORKSTATION OS terminal — 'help' 를 입력해 보세요.", "WORKSTATION OS terminal — type 'help' to get started."))
 	_update_prompt()
@@ -62,7 +114,12 @@ func _ready() -> void:
 
 
 func _update_prompt() -> void:
-	_prompt.text = "newhire@%s:~/commerce-api (%s)$" % [Game.employer_name().to_lower(), Workspace.branch]
+	if _preview.visible:
+		_prompt.text = Game.L("검색 (Ctrl+R 이전 · Enter 편집 · Esc 취소) ", "Search (Ctrl+R older · Enter edit · Esc cancel) ")
+	else:
+		_prompt.text = "newhire@%s:~/commerce-api (%s)$" % [Game.employer_name().to_lower(), Workspace.branch]
+	if _branch_chip != null:
+		_branch_chip.text = "⎇ " + Workspace.branch
 
 
 func _print(bbcode: String) -> void:
@@ -81,6 +138,27 @@ func _on_input_key(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed:
 		return
+	if key.ctrl_pressed and key.keycode == KEY_R:
+		_input.accept_event()
+		if not _busy and not key.echo:
+			if _preview.visible:
+				_find_history(true)
+			else:
+				_search_original = _input.text
+				_search_caret = _input.caret_column
+				_preview.show()
+				_update_prompt()
+				_set_input("", "")
+				_find_history()
+		return
+	if _preview.visible:
+		if key.keycode == KEY_ESCAPE or (key.ctrl_pressed and key.keycode == KEY_C and not _input.has_selection()):
+			_input.accept_event()
+			_finish_search(false)
+			return
+		if key.keycode in [KEY_TAB, KEY_UP, KEY_DOWN]:
+			_input.accept_event()
+			return
 	if key.keycode == KEY_TAB:
 		_input.accept_event()
 		if not _busy:
@@ -93,19 +171,68 @@ func _on_input_key(event: InputEvent) -> void:
 	if key.ctrl_pressed and key.keycode == KEY_C and not _input.has_selection():
 		_print("[color=#3ddc84]$[/color] " + _esc(_input.text) + "^C")
 		_input.clear()
+		_history_pos = _history.size()
 		_input.accept_event()
 		return
 	if _history.is_empty():
 		return
 	if key.keycode == KEY_UP:
+		if _history_pos == _history.size():
+			_draft = _input.text
+			_draft_caret = _input.caret_column
 		_history_pos = maxi(_history_pos - 1, 0)
 	elif key.keycode == KEY_DOWN:
-		_history_pos = mini(_history_pos + 1, _history.size())
+		if _history_pos == _history.size():
+			_input.accept_event()
+			return
+		_history_pos += 1
 	else:
 		return
-	_input.text = _history[_history_pos] if _history_pos < _history.size() else ""
-	_input.caret_column = _input.text.length()
+	if _history_pos == _history.size():
+		_input.text = _draft
+		_input.caret_column = _draft_caret
+	else:
+		_set_input(_history[_history_pos], "")
 	_input.accept_event()
+
+
+func _on_text_changed(_text: String) -> void:
+	if _preview.visible and _input.text != _search_query:
+		_find_history()
+
+
+func _find_history(older := false) -> void:
+	# LineEdit can defer text_changed until after another key arrives.
+	if _input.text != _search_query:
+		_search_query = _input.text
+		older = false
+	if not older:
+		_match_pos = -1
+	var previous := _match_pos
+	var end := previous if older else _history.size()
+	for i in range(end - 1, -1, -1):
+		if _search_query.is_empty() or _history[i].findn(_search_query) >= 0:
+			_match_pos = i
+			break
+	if _match_pos < 0:
+		_preview.text = Game.L("일치하는 명령 없음", "No matching command")
+	elif _match_pos == previous:
+		_preview.text = Game.L("가장 오래된 기록 · ", "Oldest match · ") + _history[_match_pos]
+	else:
+		_preview.text = _history[_match_pos]
+	_preview.tooltip_text = _preview.text
+	_preview.add_theme_color_override("font_color", UITheme.TEXT if _match_pos >= 0 else UITheme.ERR)
+
+
+func _finish_search(load_match: bool) -> void:
+	_preview.hide()
+	_update_prompt()
+	if load_match:
+		_set_input(_history[_match_pos], "")
+		_history_pos = _history.size()
+	else:
+		_input.text = _search_original
+		_input.caret_column = _search_caret
 
 
 ## Bash-like Tab completion: commands, git subcommands, branch names and repo paths.
@@ -134,6 +261,8 @@ func _complete() -> void:
 				candidates.append("origin/" + b)
 		if word.contains(".") or (word.contains("/") and not word.begins_with("origin/")):
 			candidates = _path_candidates(word)
+	if _preview.visible or _input.text != text + rest or _input.caret_column != text.length():
+		return
 	var matches: Array = candidates.filter(func(c: String) -> bool: return c.begins_with(word))
 	if matches.is_empty():
 		return
@@ -176,7 +305,14 @@ func _path_candidates(word: String) -> Array:
 func _on_submit(line: String) -> void:
 	if _busy:
 		return
+	if _preview.visible:
+		if line != _search_query:
+			_find_history()
+		if _match_pos >= 0:
+			_finish_search(true)
+		return
 	_input.clear()
+	_history_pos = _history.size()
 	line = line.strip_edges()
 	_print("[color=#3ddc84]$[/color] " + _esc(line))
 	if line == "":

@@ -165,7 +165,7 @@ func load_tests(folder: String) -> Dictionary:
 ## (e.g. back to the AI's or the buggy version). `drop` names test files that aren't the player's.
 ## Returns {"ran": false} when no test of the player's is left to run, else Workspace.run_tests output.
 func probe_tests(swap: Dictionary, drop: Array) -> Dictionary:
-	var dst := ProjectSettings.globalize_path("user://probe").path_join(id)
+	var dst := Workspace.root.path_join("probe").path_join(id)
 	_rm_tree(dst)
 	for sub in ["src", "tests", "config"]:
 		if DirAccess.dir_exists_absolute(Workspace.resolve(sub)):

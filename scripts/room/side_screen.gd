@@ -37,13 +37,14 @@ func _process(_delta: float) -> void:
 		_render()
 
 
-func _card(title: String) -> VBoxContainer:
-	var p := UITheme.panel(UITheme.RAISED, 8, 10, UITheme.wash(0.05))
+func _card(title: String, parent: Control = null) -> VBoxContainer:
+	var p := UITheme.card_info(9, 8)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var v := UITheme.vbox(4)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := UITheme.vbox(3)
 	p.add_child(v)
-	v.add_child(UITheme.label(title, 11, UITheme.MUTED))
-	_root.add_child(p)
+	v.add_child(UITheme.bold(title, 10, UITheme.MUTED))
+	(parent if parent != null else _root).add_child(p)
 	return v
 
 
@@ -57,54 +58,94 @@ func _latest_pr() -> Dictionary:
 
 func _render() -> void:
 	UITheme.clear(_root)
-	var clock := UITheme.bold("%02d:%02d" % [Game.minutes() / 60, Game.minutes() % 60], 34)
+	# Compact header: crisp clock + date + condition bar
+	var header := UITheme.hbox(8)
+	var left_h := UITheme.vbox(0)
+	var clock := UITheme.bold("%02d:%02d" % [Game.minutes() / 60, Game.minutes() % 60], 28)
 	clock.add_theme_font_override("font", UITheme.font(true, true))
-	_root.add_child(clock)
-	_root.add_child(UITheme.label(Game.date_text(), 12, UITheme.TEXT2))
+	left_h.add_child(clock)
+	left_h.add_child(UITheme.label(Game.date_text(), 11, UITheme.TEXT2))
+	header.add_child(left_h)
+	header.add_child(UITheme.spacer())
+	var cond := Game.condition()
+	var cond_col := UITheme.OK if cond >= 60 else (UITheme.WARN if cond >= 25 else UITheme.ERR)
+	var cond_box := UITheme.vbox(3)
+	cond_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var cl := UITheme.label("%d%%" % cond, 11, UITheme.tint(cond_col), true)
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cond_box.add_child(cl)
+	cond_box.add_child(UITheme.bar(cond, cond_col, 56, 5))
+	header.add_child(cond_box)
+	_root.add_child(header)
 
-	var task := _card(Game.L("지금 업무", "NOW"))
+	# NOW task card with Coral priority stripe & progress bar
 	var m = Story.active
+	var task_panel := UITheme.card_now(9) if m != null else UITheme.card_info(9, 8)
+	task_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var task := UITheme.vbox(3)
+	task_panel.add_child(task)
+	task.add_child(UITheme.bold(Game.L("지금 업무", "NOW"), 10, UITheme.ACCENT if m != null else UITheme.MUTED))
 	if m == null:
-		task.add_child(UITheme.label(Game.L("업무 없음", "Nothing active"), 13, UITheme.TEXT2))
+		task.add_child(UITheme.label(Game.L("대기 중 · 업무 없음", "Idle · No task"), 12, UITheme.TEXT2))
 	else:
-		task.add_child(UITheme.label(m.issue, 11, UITheme.ACCENT, true))
-		var title := UITheme.wrap(m.title_text(), 13, UITheme.TEXT)
-		task.add_child(title)
+		var head_row := UITheme.hbox(6)
+		head_row.add_child(UITheme.label(m.issue, 10, UITheme.ACCENT, true))
+		head_row.add_child(UITheme.spacer())
 		var done := 0
 		for o in m.objectives:
 			if m.is_done(o["id"]):
 				done += 1
-		task.add_child(UITheme.label("%d / %d" % [done, m.objectives.size()], 12, UITheme.OK if done == m.objectives.size() else UITheme.TEXT2))
+		head_row.add_child(UITheme.label("%d/%d" % [done, m.objectives.size()], 10, UITheme.OK if done == m.objectives.size() else UITheme.TEXT2, true))
+		task.add_child(head_row)
+		task.add_child(UITheme.wrap(m.title_text(), 12, UITheme.TEXT))
+		var pct := 100.0 * done / maxf(m.objectives.size(), 1)
+		var bar := UITheme.bar(pct, UITheme.OK if done == m.objectives.size() else UITheme.ACCENT, 200, 5)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		task.add_child(bar)
 		var next: Dictionary = m.current_objective()
 		if not next.is_empty():
-			task.add_child(UITheme.wrap("→ " + Game.tx(next["text"]), 11, UITheme.TEXT2))
+			var txt := Game.tx(next["text"])
+			if txt.length() > 38:
+				txt = txt.left(37) + "…"
+			task.add_child(UITheme.wrap("→ " + txt, 10, UITheme.TEXT2))
+	_root.add_child(task_panel)
 
-	var ci := _card("CI")
+	# Side-by-side CI + INBOX row (compact so nothing overflows!)
+	var mid := UITheme.hbox(8)
+	_root.add_child(mid)
+	var ci := _card("CI", mid)
 	var pr := _latest_pr()
 	if pr.is_empty():
-		ci.add_child(UITheme.label(Game.L("내 PR 없음", "No PR yet"), 12, UITheme.MUTED))
+		ci.add_child(UITheme.label(Game.L("PR 없음", "No PR"), 12, UITheme.MUTED))
 	else:
 		var state := String(pr["ci"].get("state", ""))
 		var color: Color = UITheme.OK if state == "pass" else (UITheme.ERR if state == "fail" else UITheme.WARN)
-		var text: String = {"pass": "● PASS", "fail": "● FAIL", "running": "● RUNNING"}.get(state, "● —")
-		ci.add_child(UITheme.bold(text, 15, color))
-		ci.add_child(UITheme.label("#%d · %s" % [int(pr["id"]), String(pr.get("state", ""))], 11, UITheme.TEXT2))
+		var text: String = {"pass": "● PASS", "fail": "● FAIL", "running": "● RUN"}.get(state, "● —")
+		ci.add_child(UITheme.bold(text, 13, color))
+		ci.add_child(UITheme.label("#%d" % int(pr["id"]), 10, UITheme.TEXT2, true))
 
-	var inbox := _card(Game.L("알림", "INBOX"))
+	var inbox := _card(Game.L("알림", "INBOX"), mid)
 	var unread := 0
 	for ch in Game.state["unread"]:
 		unread += int(Game.state["unread"][ch])
-	inbox.add_child(UITheme.bold(str(unread), 22, UITheme.WARN if unread > 0 else UITheme.TEXT2))
+	inbox.add_child(UITheme.bold(str(unread), 18, UITheme.ACCENT if unread > 0 else UITheme.TEXT2))
 
+	# Compact daily goals
 	var goal_card := _card(Game.L("오늘의 목표", "GOALS"))
 	for id in Story.career.goals():
 		var status: String = Story.career.goal_status(id)
 		var c: Color = UITheme.OK if status == "done" else (UITheme.ERR if status == "failed" else UITheme.TEXT2)
-		goal_card.add_child(UITheme.wrap(("✓ " if status == "done" else ("✕ " if status == "failed" else "○ ")) + Game.tx(Story.career.GOALS[id]["text"]), 11, c))
+		goal_card.add_child(UITheme.wrap(("✓ " if status == "done" else ("✕ " if status == "failed" else "○ ")) + Game.tx(Story.career.GOALS[id]["text"]), 10, c))
 
-	var svc := _card(Game.L("서비스", "SERVICES"))
+	# Compact horizontal service health pills (guaranteed to fit!)
+	var svc := _card(Game.L("서비스 상태", "SERVICES"))
+	var pills := HFlowContainer.new()
+	pills.add_theme_constant_override("h_separation", 6)
+	pills.add_theme_constant_override("v_separation", 4)
 	var statuses: Dictionary = Game.state["monitor"]["status"]
 	for name in statuses:
 		var s := String(statuses[name])
 		var c: Color = UITheme.OK if s == "ok" else (UITheme.ERR if s == "down" else UITheme.WARN)
-		svc.add_child(UITheme.label("● " + String(name), 12, c))
+		var short_name := "pay" if String(name) == "payments" else String(name)
+		pills.add_child(UITheme.chip("● " + short_name, c))
+	svc.add_child(pills)

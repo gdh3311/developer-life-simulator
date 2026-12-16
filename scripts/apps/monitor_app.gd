@@ -63,11 +63,15 @@ func _ready() -> void:
 	top.add_child(_rollout)
 	_cards = UITheme.hbox(10)
 	top.add_child(_cards)
-	var chart_panel := UITheme.panel(UITheme.BG2, 10, 12, Color(0, 0, 0, 0))
+	var chart_panel := UITheme.card_info(14, 10)
 	var cv := UITheme.vbox(6)
-	cv.add_child(UITheme.label(Game.L("에러율 (최근 60초)", "Error rate (last 60 s)"), 12, UITheme.MUTED))
+	var ch_head := UITheme.hbox(8)
+	ch_head.add_child(UITheme.bold(Game.L("에러율 (최근 60초)", "Error rate (last 60 s)"), 12, UITheme.TEXT2))
+	ch_head.add_child(UITheme.spacer())
+	ch_head.add_child(UITheme.label("0–50%", 11, UITheme.MUTED, true))
+	cv.add_child(ch_head)
 	_chart = Control.new()
-	_chart.custom_minimum_size.y = 110
+	_chart.custom_minimum_size.y = 114
 	_chart.draw.connect(_draw_chart)
 	cv.add_child(_chart)
 	chart_panel.add_child(cv)
@@ -161,11 +165,20 @@ func _render_cards() -> void:
 	for s in SERVICES:
 		var st := String(status.get(s[0], "ok"))
 		var c := {"ok": UITheme.OK, "warn": UITheme.WARN, "down": UITheme.ERR}[st] as Color
-		var card := UITheme.panel(Color(c, 0.08), 10, 12, Color(c, 0.4))
+		var card := UITheme.card_info(12, 10)
+		var sb := card.get_theme_stylebox("panel") as StyleBoxFlat
+		sb.bg_color = UITheme.RAISED.lerp(c, 0.06)
+		sb.border_color = c
+		sb.border_width_left = 4
+		sb.content_margin_left = 14
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var v := UITheme.vbox(4)
-		v.add_child(UITheme.bold(s[1], 14))
-		v.add_child(UITheme.label({"ok": Game.L("● 정상", "● Healthy"), "warn": Game.L("● 경고", "● Degraded"), "down": Game.L("● 장애", "● Down")}[st], 13, c))
+		var h := UITheme.hbox(6)
+		h.add_child(UITheme.bold(s[1], 14))
+		h.add_child(UITheme.spacer())
+		h.add_child(UITheme.chip({"ok": Game.L("정상", "Healthy"), "warn": Game.L("경고", "Degraded"), "down": Game.L("장애", "Down")}[st], c))
+		v.add_child(h)
+		v.add_child(UITheme.label({"ok": Game.L("● 응답 정상", "● Operating normally"), "warn": Game.L("● 지연·오류 증가", "● Elevated errors"), "down": Game.L("● 서비스 응답 불가", "● Outage detected")}[st], 11, UITheme.tint(c)))
 		card.add_child(v)
 		_cards.add_child(card)
 
@@ -173,20 +186,34 @@ func _render_cards() -> void:
 func _draw_chart() -> void:
 	var w := _chart.size.x
 	var h := _chart.size.y
+	var pad_left := 36.0
+	var pw := maxf(10.0, w - pad_left)
+	var f := UITheme.font(true)
 	for i in 5:
 		var y := h * i / 4.0
-		_chart.draw_line(Vector2(0, y), Vector2(w, y), UITheme.wash(0.05))
+		_chart.draw_line(Vector2(pad_left, y), Vector2(w, y), UITheme.wash(0.08 if i == 4 else 0.05))
+		if i in [0, 2, 4]:
+			var pct := 50 - i * 12.5
+			_chart.draw_string(f, Vector2(0, clampf(y + 4.0, 11.0, h - 2.0)), "%d%%" % int(pct), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.MUTED)
 	var max_v := 50.0
 	var pts := PackedVector2Array()
 	for i in _series.size():
-		pts.append(Vector2(w * i / 59.0, h - clampf(_series[i] / max_v, 0, 1) * h))
+		pts.append(Vector2(pad_left + pw * i / 59.0, h - clampf(_series[i] / max_v, 0, 1) * (h - 6.0) - 2.0))
 	var c := UITheme.ERR if _mode() == "auth_down" else (UITheme.WARN if _mode() != "normal" else UITheme.OK)
 	var fill := pts.duplicate()
 	fill.append(Vector2(w, h))
-	fill.append(Vector2(0, h))
-	_chart.draw_colored_polygon(fill, Color(c, 0.12))
-	_chart.draw_polyline(pts, c, 2.0, true)
-	_chart.draw_string(UITheme.font(true), Vector2(w - 70, 14), "%.1f%%" % _series[-1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
+	fill.append(Vector2(pad_left, h))
+	_chart.draw_colored_polygon(fill, Color(c, 0.14))
+	_chart.draw_polyline(pts, c, 2.2, true)
+	# Highlight latest point and current rate badge
+	var last_pt := pts[pts.size() - 1]
+	_chart.draw_circle(last_pt, 3.8, c)
+	var val_str := "%.1f%%" % _series[-1]
+	var tw := f.get_string_size(val_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var badge := Rect2(w - tw - 18.0, 4.0, tw + 14.0, 20.0)
+	_chart.draw_rect(badge, Color(c, 0.14), true)
+	_chart.draw_rect(badge, Color(c, 0.45), false, 1.0)
+	_chart.draw_string(f, Vector2(badge.position.x + 7.0, badge.position.y + 14.0), val_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.tint(c))
 
 
 # --- Rollout & observation (C02 M07) ---------------------------------------------------

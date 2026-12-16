@@ -49,8 +49,9 @@ func begin() -> void:
 	if not is_current():
 		return
 	say("system", t("DAY 2 · 화요일 아침입니다.", "DAY 2 · Tuesday morning."), {"channel": "general", "silent": true})
-	say("mina", t("안녕하세요! QA Mina예요. 이슈 #001 부탁드려요. 이름이 비어 있는 프로필에 'undefined'가 보여요. 재현 테스트를 main에 올려 뒀으니 pull 받고 npm test 로 확인해 보세요!",
-		"Hi! I'm Mina from QA. Could you take issue #001? Profiles with an empty name show 'undefined'. I pushed reproduction tests to main, so pull and run npm test!"))
+	say("mina", t("QA Mina예요. 달빛상점 문의 #001 부탁드려요. 주문 내역 위에 'undefined Choi'가 떠서 손님이 자기 계정이 맞는지 물어봤대요. 프로필 검수에서 같은 화면을 열 수 있어요. 재현 테스트는 main에 올려 뒀으니 pull 받고 npm test로 확인해 주세요.",
+		"Mina from QA here. Can you take Moonlight ticket #001? A shopper saw 'undefined Choi' above their orders and asked if they were in the right account. Open Profile QA to see the same screen. The reproduction tests are on main. Pull and run npm test."),
+		{"link": {"app": "browser", "target": "portal/profile", "label": t("제보된 프로필 열기", "Open the reported profile")}})
 
 
 func hidden_tests() -> Dictionary:
@@ -100,5 +101,7 @@ func on_event(kind: String, d: Dictionary) -> void:
 				await wait(1.5)
 				if not is_current():
 					return
-				say("mina", t("dev 서버 배포 확인했어요. 이름 없는 프로필도 이제 정상이에요. 감사합니다!", "Verified on the dev server. Empty-name profiles look right now. Thanks!"))
+				say("mina", t("dev 서버에서 성만 있는 손님의 프로필을 다시 열었어요. 이제 'Choi'로 표시됩니다. 프로필 검수에서 제보 당시 화면과 내 브랜치를 비교할 수 있어요.",
+					"I reopened the shopper's profile on the dev server. It now says 'Choi'. Profile QA can compare your saved branch to the reported screen."),
+					{"link": {"app": "browser", "target": "portal/profile", "label": t("프로필 비교 열기", "Compare the profile")}})
 				finish()

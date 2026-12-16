@@ -60,8 +60,14 @@ func _process(delta: float) -> void:
 			Sfx.play("notify", 1.2, -10.0)
 
 
-func _corner_panel(width: float) -> VBoxContainer:
-	_panel = UITheme.panel(UITheme.BG2, 14, 14, UITheme.wash(0.08))
+func _corner_panel(width: float, accent: Color = UITheme.ACCENT) -> VBoxContainer:
+	_panel = UITheme.card_info(16, 14)
+	var sb := _panel.get_theme_stylebox("panel") as StyleBoxFlat
+	sb.border_color = accent
+	sb.border_width_top = 3
+	sb.shadow_size = 18
+	sb.shadow_color = Color(0.09, 0.10, 0.14, 0.22 if UITheme.is_light() else 0.52)
+	sb.shadow_offset = Vector2(0, 6)
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
 	_panel.anchor_top = 1.0
@@ -72,6 +78,9 @@ func _corner_panel(width: float) -> VBoxContainer:
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel)
+	_panel.modulate.a = 0.0
+	var tw := _panel.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_panel, "modulate:a", 1.0, 0.22)
 	var v := UITheme.vbox(8)
 	_panel.add_child(v)
 	return v
@@ -107,7 +116,7 @@ func choose(choice_id: String) -> void:
 
 
 func _show_call(c: Dictionary, answered: bool) -> void:
-	var v := _corner_panel(360)
+	var v := _corner_panel(360, UITheme.OK)
 	if not answered:
 		_header(v, c["from"], Game.L("전화 수신 중…", "Incoming call…"))
 		var row := UITheme.hbox(8)
@@ -155,7 +164,12 @@ func _show_popup(c: Dictionary) -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	_panel = UITheme.panel(UITheme.BG2, 14, 18, UITheme.wash(0.1))
+	_panel = UITheme.card_info(20, 14)
+	var psb := _panel.get_theme_stylebox("panel") as StyleBoxFlat
+	psb.border_color = UITheme.WARN
+	psb.border_width_top = 3
+	psb.shadow_size = 24
+	psb.shadow_color = Color(0.09, 0.10, 0.14, 0.26 if UITheme.is_light() else 0.58)
 	_panel.custom_minimum_size.x = 460
 	center.add_child(_panel)
 	var v := UITheme.vbox(10)

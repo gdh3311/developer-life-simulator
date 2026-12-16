@@ -30,7 +30,14 @@ func st() -> Dictionary:
 
 
 func card(id: String) -> Dictionary:
-	return Cards.ALL.get(id, {})
+	var c: Dictionary = Cards.ALL.get(id, {})
+	if c.is_empty():
+		return {}
+	if Game.employer_name() == "Brightloop" and c.has("brightloop"):
+		var merged := c.duplicate(true)
+		merged.merge(c["brightloop"], true)
+		return merged
+	return c
 
 
 func pending() -> Dictionary:
@@ -47,6 +54,8 @@ func eligible(id: String) -> bool:
 	var e := st()
 	var chapters: Array = c.get("chapters", [2, 99])
 	if Game.chapter() < int(chapters[0]) or Game.chapter() > int(chapters[1]):
+		return false
+	if c.has("days") and not (Game.day() in c["days"]):
 		return false
 	if c.get("once", true) and e["fired"].has(id):
 		return false
@@ -96,7 +105,7 @@ func plan_day() -> void:
 	# Curated cards for this day.
 	for id in Cards.ALL:
 		var c: Dictionary = Cards.ALL[id]
-		if Game.day() in c.get("days", []) and eligible(id) and queue.size() < MAX_PER_DAY + 1:
+		if Game.day() in c.get("days", []) and eligible(id) and not queue.any(func(q: Array) -> bool: return q[0] == id):
 			queue.append([id, _minute(c, rng)])
 	# Random draws.
 	var crisis_today := queue.any(func(q: Array) -> bool: return card(q[0]).get("cat", "") == "crisis")
@@ -154,12 +163,22 @@ func check(ignore_time := false) -> void:
 				return
 
 
-## End of day: the next card still due today gets its moment; the rest are dropped.
+## End of day: the next card still due today gets its moment; any remaining curated cards
+## that can fire without clobbering a pending modal also arrive; the rest are dropped.
 func flush_day() -> void:
 	if not Game.events_enabled:
 		return
 	check(true)
-	st()["queue"] = []
+	var e := st()
+	for q in e["queue"].duplicate():
+		var id := String(q[0])
+		var c := card(id)
+		if not c.has("days") or not eligible(id):
+			continue
+		if c.get("format", "chat") == "chat" or e["pending"].is_empty():
+			e["queue"].erase(q)
+			fire(id)
+	e["queue"] = []
 
 
 func fire(id: String) -> void:
@@ -167,6 +186,8 @@ func fire(id: String) -> void:
 	if c.is_empty():
 		return
 	var e := st()
+	if c.get("once", true) and e["fired"].has(id):
+		return
 	e["fired"][id] = Game.day()
 	if c.get("cat", "") == "crisis":
 		e["last_crisis"] = Game.day()
@@ -216,7 +237,8 @@ func resolve(id: String, choice_id: String) -> void:
 		Game.state["owned"][choice["own"]] = true
 		Game.emit_event("purchase", {"id": choice["own"]})
 	if choice.has("reply"):
-		Game.say(choice["reply"][0], choice["reply"][1], {"silent": false} if c.get("format", "chat") != "chat" else {"channel": c.get("channel", "dm:" + String(choice["reply"][0]))})
+		var rep: Array = choice["reply_brightloop"] if Game.employer_name() == "Brightloop" and choice.has("reply_brightloop") else choice["reply"]
+		Game.say(rep[0], rep[1], {"silent": false} if c.get("format", "chat") != "chat" else {"channel": c.get("channel", "dm:" + String(rep[0]))})
 	if choice.has("chain"):
 		var ch: Array = choice["chain"]
 		e["chain"].append([ch[0], Game.day() + int(ch[1]), int(ch[2])])

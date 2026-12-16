@@ -275,43 +275,114 @@ def keyboard(item_id, case_col, key_col, mod_col, rgb=False, retro=False, legend
 
 # --- mice -----------------------------------------------------------------------------------------------
 
+def _mouse_shell_z(x, y):
+    """Analytical upper surface Z of the contoured mouse shell at local (x, y) before z-offset."""
+    rx, ry, rz = 0.032, 0.058, 0.020
+    yn = y / ry
+    waist = 1.0 - 0.08 * math.exp(-((yn - 0.05) ** 2) / 0.18) - 0.14 * max(0.0, yn)
+    xn = x / (rx * waist)
+    r2 = xn * xn + yn * yn
+    if r2 >= 1.0:
+        return 0.0025
+    z0 = rz * math.sqrt(1.0 - r2)
+    hump = 1.0 + 0.16 * max(0.0, -yn) - 0.34 * max(0.0, yn)
+    return 0.0025 + z0 * hump
+
+
 def mouse(item_id, shell_col, button_col, accent=None):
     s = reset()
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1, location=(0, 0, 0))
+    # Ergonomic contoured mouse shell: lower nose, smooth palm arch, subtle side waist
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=36, radius=1, location=(0, 0, 0))
     body = bpy.context.object
     body.name = "shell"
-    body.scale = (0.031, 0.06, 0.017)
+    body.scale = (0.032, 0.058, 0.020)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     for v in body.data.vertices:
+        yn = v.co.y / 0.058  # -1 tail (palm), +1 nose (buttons)
         if v.co.z < 0:
-            v.co.z *= 0.12                      # flat base
-        if v.co.y > 0:
-            v.co.x *= 1.0 - 0.18 * (v.co.y / 0.06)  # narrower nose, palm-shaped from above
-        v.co.z += 0.004 * max(0.0, -v.co.y / 0.06)  # hump toward the palm
-    body.location.z = 0.003
+            v.co.z *= 0.08
+        else:
+            hump = 1.0 + 0.16 * max(0.0, -yn) - 0.34 * max(0.0, yn)
+            v.co.z *= hump
+        waist = 1.0 - 0.08 * math.exp(-((yn - 0.05) ** 2) / 0.18) - 0.14 * max(0.0, yn)
+        v.co.x *= waist
+    body.location.z = 0.0025
     smooth(body)
     shell = mat("shell", shell_col, 0.32)
-    shell.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.35  # dark plastic, not a grey sheen
+    shell.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.35
     assign(body, shell)
     parts = [body]
-    # Buttons: a shallow groove in front, scroll wheel sunk into it.
-    groove = cube("groove", (0.0009, 0.03, 0.003), (0, 0.036, 0.0142), mat("seam", "#08090b", 0.9))
-    wheel = cylinder("wheel", 0.0045, 0.005, (0, 0.03, 0.0126), mat("wheel", button_col, 0.7), verts=32)
+    seam_mat = mat("seam", "#14171d" if shell_col != "#08090b" else "#232833", 0.85)
+    wheel_mat = mat("wheel", button_col, 0.55)
+    # Surface-conformed center button split seam (follows the exact mouse dome curve!)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=2, y_subdivisions=18, size=1, location=(0, 0, 0))
+    c_seam = bpy.context.object
+    c_seam.name = "seam_center"
+    for v in c_seam.data.vertices:
+        x = v.co.x * 0.0018
+        y = 0.010 + (v.co.y + 0.5) * 0.044
+        v.co.x = x
+        v.co.y = y
+        v.co.z = _mouse_shell_z(x, y) + 0.00055
+    solid_c = c_seam.modifiers.new("thick", "SOLIDIFY")
+    solid_c.thickness = 0.0006
+    assign(c_seam, seam_mat)
+    # Surface-conformed cross seam separating buttons from palm rest
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=20, y_subdivisions=2, size=1, location=(0, 0, 0))
+    x_seam = bpy.context.object
+    x_seam.name = "seam_cross"
+    for v in x_seam.data.vertices:
+        x = v.co.x * 0.052
+        y = 0.010 + v.co.y * 0.0018
+        v.co.x = x
+        v.co.y = y
+        v.co.z = _mouse_shell_z(x, y) + 0.0005
+    solid_x = x_seam.modifiers.new("thick", "SOLIDIFY")
+    solid_x.thickness = 0.0006
+    assign(x_seam, seam_mat)
+    # Recessed scroll wheel seated cleanly into the nose dome
+    wz = _mouse_shell_z(0.0, 0.031)
+    wheel = cylinder("wheel", 0.0052, 0.0046, (0, 0.031, wz - 0.0012), wheel_mat, verts=32)
     wheel.rotation_euler = (0, math.radians(90), 0)
-    parts += [groove, wheel]
+    # Subtle tucked-in side thumb buttons embedded cleanly into the left flank
+    for idx, dy in enumerate((0.009, -0.005)):
+        yn = dy / 0.058
+        waist = 1.0 - 0.08 * math.exp(-((yn - 0.05) ** 2) / 0.18) - 0.14 * max(0.0, yn)
+        flank_x = -0.032 * waist * math.sqrt(max(0.05, 1.0 - yn * yn - 0.18))
+        sb = cube("side_btn%d" % idx, (0.0035, 0.009, 0.0028), (flank_x, dy, 0.0095), wheel_mat, bev=0.0009)
+        parts.append(sb)
+    parts += [c_seam, x_seam, wheel]
     if accent:
-        bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=0.05, major_segments=64, minor_segments=8, location=(0, 0, 0.0035))
+        # Clean inset underglow strip tucked flush around the lower edge
+        bpy.ops.mesh.primitive_torus_add(major_radius=1, minor_radius=0.028, major_segments=64, minor_segments=10, location=(0, -0.002, 0.0026))
         ring = bpy.context.object
-        ring.scale = (0.0292, 0.0575, 1.0)
+        ring.scale = (0.0285, 0.052, 1.0)
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         for v in ring.data.vertices:
-            v.co.z *= 0.03
-        assign(ring, mat("accent", "#111111", 0.4, emit=accent, emit_strength=4.0))
-        logo = cylinder("logo", 0.006, 0.0008, (0, -0.022, 0.0194), mat("logo", "#111111", 0.4, emit=accent, emit_strength=2.5), verts=24)
-        parts += [ring, logo]
+            v.co.z *= 0.05
+        assign(ring, mat("accent", "#111111", 0.4, emit=accent, emit_strength=2.2))
+        scroll_glow = cylinder("scroll_glow", 0.0056, 0.0014, (0, 0.031, wz - 0.0012), mat("s_glow", "#111111", 0.4, emit=accent, emit_strength=2.2), verts=28)
+        scroll_glow.rotation_euler = (0, math.radians(90), 0)
+        parts += [ring, scroll_glow]
     m = join(parts, item_id)
-    m.rotation_euler = (0, 0, math.radians(-8))
+    m.rotation_euler = (0, 0, math.radians(-5))
     finish(s, item_id, 26, (1400, 1000))
+
+
+def _wrap_cylinder(obj, radius):
+    """Wrap a flat front-facing mesh (placed near y = -radius) tightly around a cylinder of given radius."""
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    if obj.type != "MESH":
+        bpy.ops.object.convert(target="MESH")
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    for v in obj.data.vertices:
+        theta = v.co.x / radius
+        r_out = radius + max(0.0, -(v.co.y + radius))
+        v.co.x = r_out * math.sin(theta)
+        v.co.y = -r_out * math.cos(theta)
+    return obj
 
 
 # --- mugs -------------------------------------------------------------------------------------------------
@@ -335,42 +406,46 @@ def mug(item_id, body_col, inner_col="#f4efe6", text=None, text_col="#4f8cff", m
         if math.hypot(c.x, c.y) < 0.038 and c.z > 0.008:
             poly.material_index = 1
     coffee = cylinder("coffee", 0.0362, 0.002, (0, 0, 0.078), mat("coffee", "#2a160c", 0.12, coat=1.0), verts=48)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.023, minor_radius=0.0055, location=(0.05, 0, 0.05), rotation=(math.radians(90), 0, 0))
+    # Handle buried cleanly into the mug cylinder wall with zero gap
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.024, minor_radius=0.0055, location=(0.043, 0, 0.049), rotation=(math.radians(90), 0, 0))
     handle = bpy.context.object
-    for v in handle.data.vertices:  # keep the outer half only
-        if v.co.x < -0.006:
-            v.co.x = -0.006
+    for v in handle.data.vertices:  # keep outer half with ends embedded cleanly inside mug wall
+        if v.co.x < -0.007:
+            v.co.x = -0.007
     smooth(handle)
     assign(handle, body)
     parts = [outer, coffee, handle]
     if text:
-        bpy.ops.object.text_add(location=(0, -0.0418, 0.045), rotation=(math.radians(90), 0, 0))
+        bpy.ops.object.text_add(location=(0, -0.0415, 0.046), rotation=(math.radians(90), 0, 0))
         t = bpy.context.object
         t.data.body = text
-        t.data.size = 0.022 if len(text) <= 3 else 0.012
-        t.data.extrude = 0.0004
+        t.data.size = 0.022 if len(text) <= 3 else 0.0115
+        t.data.extrude = 0.0007
         t.data.align_x = "CENTER"
         t.data.align_y = "CENTER"
         t.data.materials.append(mat("print", text_col, 0.35))
+        _wrap_cylinder(t, 0.0413)
         parts.append(t)
     if moon:
-        bpy.ops.mesh.primitive_circle_add(vertices=48, radius=0.014, fill_type="NGON", location=(0, -0.0418, 0.05), rotation=(math.radians(90), 0, 0))
+        bpy.ops.mesh.primitive_circle_add(vertices=48, radius=0.014, fill_type="NGON", location=(0, -0.0415, 0.048), rotation=(math.radians(90), 0, 0))
         disc = bpy.context.object
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.012, depth=0.01, location=(0.006, -0.0418, 0.054), rotation=(math.radians(90), 0, 0))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.012, depth=0.01, location=(0.006, -0.0415, 0.052), rotation=(math.radians(90), 0, 0))
         cut = bpy.context.object  # a solid cutter: the boolean bites a crescent out of the disc
         boolean = disc.modifiers.new("crescent", "BOOLEAN")
         boolean.operation = "DIFFERENCE"
         boolean.object = cut
         solid = disc.modifiers.new("thick", "SOLIDIFY")
-        solid.thickness = 0.0006
+        solid.thickness = 0.0008
         bpy.context.view_layer.objects.active = disc
         bpy.ops.object.modifier_apply(modifier="thick")
         bpy.ops.object.modifier_apply(modifier="crescent")
         bpy.data.objects.remove(cut)
         assign(disc, mat("moon", "#f4c95d", 0.3, emit="#f4c95d", emit_strength=0.4))
+        _wrap_cylinder(disc, 0.0413)
         parts.append(disc)
     m = join(parts, item_id)
-    m.rotation_euler = (0, 0, math.radians(-28))
+    # Keep front graphic facing the seated viewer cleanly while handle peeks neatly on the right
+    m.rotation_euler = (0, 0, math.radians(-6))
     finish(s, item_id, 14, (1000, 1000), lens=85)
 
 
@@ -409,10 +484,10 @@ def plant_fern():
     s = reset()
     parts, h = pot()
     greens = [mat("g1", "#2f6b45", 0.55, coat=0.2), mat("g2", "#3d8456", 0.5, coat=0.2), mat("g3", "#25583a", 0.6)]
-    for i in range(22):
+    for i in range(20):
         yaw = i * 137.5
-        pitch = -22 - (i % 4) * 9           # fronds rise at 40-68 degrees, then arch over
-        parts.append(leaf("f%d" % i, 0.15 + (i % 5) * 0.022, 0.03, (0, 0, h), yaw, 90 + pitch, greens[i % 3], bend=0.42))
+        pitch = -18 - (i % 4) * 8           # slightly more upright & tidy so fronds don't clip the monitor edge
+        parts.append(leaf("f%d" % i, 0.125 + (i % 5) * 0.018, 0.028, (0, 0, h), yaw, 90 + pitch, greens[i % 3], bend=0.38))
     m = join(parts, "plant_fern")
     finish(s, "plant_fern", 12, (1100, 1100), lens=80)
 
@@ -516,29 +591,66 @@ def decor_clock():
     s = reset()
     red = mat("red", "#e8574e", 0.3, coat=0.6)
     gold = mat("gold", "#e6b422", 0.25, 1.0)
-    body = cylinder("body", 0.04, 0.026, (0, 0, 0.052), red, verts=48)
+    dark = mat("hand", "#23262e", 0.5)
+    body = cylinder("body", 0.040, 0.026, (0, 0, 0.052), red, verts=48)
     body.rotation_euler = (math.radians(90), 0, 0)
-    face = cylinder("face", 0.034, 0.002, (0, -0.0132, 0.052), mat("face", "#f8f5ee", 0.4), verts=48)
+    bezel = cylinder("bezel", 0.036, 0.004, (0, -0.0128, 0.052), gold, verts=48)
+    bezel.rotation_euler = (math.radians(90), 0, 0)
+    face = cylinder("face", 0.033, 0.002, (0, -0.0145, 0.052), mat("face", "#f8f5ee", 0.4), verts=48)
     face.rotation_euler = (math.radians(90), 0, 0)
-    hands = [cube("h1", (0.0025, 0.001, 0.024), (0.0, -0.0148, 0.062), mat("hand", "#111111", 0.5)),
-             cube("h2", (0.018, 0.001, 0.0025), (0.008, -0.0148, 0.052), mat("hand2", "#111111", 0.5))]
-    bells = [sphere("b1", 0.015, (-0.026, 0, 0.088), gold, (1, 1, 0.7)), sphere("b2", 0.015, (0.026, 0, 0.088), gold, (1, 1, 0.7))]
-    legs = [cylinder("l1", 0.004, 0.016, (-0.024, 0, 0.008), mat("leg", "#2b2b2b", 0.4, 0.6), verts=12),
-            cylinder("l2", 0.004, 0.016, (0.024, 0, 0.008), mat("leg2", "#2b2b2b", 0.4, 0.6), verts=12)]
-    decor_finish(s, "decor_clock", [body, face] + hands + bells + legs, yaw=-12)
+    parts = [body, bezel, face]
+    # 12/3/6/9 hour ticks + center cap + crisp clock hands
+    for idx in range(12):
+        ang = math.radians(idx * 30)
+        major = idx % 3 == 0
+        r_tick = 0.0275 if major else 0.029
+        tk = cube("tk%d" % idx, (0.0024 if major else 0.0014, 0.0012, 0.0055 if major else 0.003),
+                  (math.sin(ang) * r_tick, -0.0158, 0.052 + math.cos(ang) * r_tick), dark)
+        tk.rotation_euler = (0, ang, 0)
+        parts.append(tk)
+    hands = [cube("h1", (0.0022, 0.0012, 0.020), (0.0, -0.0162, 0.060), dark),
+             cube("h2", (0.015, 0.0012, 0.0022), (0.0065, -0.0162, 0.052), red),
+             sphere("pin", 0.0032, (0, -0.0166, 0.052), gold)]
+    # Twin bells on angled stems + central striker hammer
+    for side in (-1, 1):
+        stem = cylinder("stem%d" % side, 0.0022, 0.018, (side * 0.024, 0, 0.082), gold, verts=12)
+        stem.rotation_euler = (0, math.radians(side * 28), 0)
+        bell = sphere("b%d" % side, 0.0145, (side * 0.029, 0, 0.091), gold, (1.0, 1.0, 0.65))
+        bell.rotation_euler = (0, math.radians(side * 28), 0)
+        leg = cylinder("l%d" % side, 0.0042, 0.018, (side * 0.024, 0, 0.009), dark, verts=14)
+        leg.rotation_euler = (0, math.radians(-side * 18), 0)
+        parts += [stem, bell, leg]
+    hammer_stem = cylinder("hstem", 0.0018, 0.014, (0, 0, 0.097), gold, verts=12)
+    hammer_head = sphere("hhead", 0.0042, (0, 0, 0.104), gold, (1.4, 0.8, 0.8))
+    parts += hands + [hammer_stem, hammer_head]
+    decor_finish(s, "decor_clock", parts, yaw=-10)
 
 
 def decor_duck():
     s = reset()
-    yellow = mat("duck", "#ffb300", 0.32, coat=0.4)
-    orange = mat("beak", "#ff8c1a", 0.3, coat=0.4)
-    black = mat("eye", "#111111", 0.2, coat=1.0)
-    parts = [sphere("body", 0.045, (0, 0, 0.035), yellow, (1.25, 1.0, 0.78)),
-             sphere("tail", 0.018, (0.05, 0, 0.055), yellow, (1.0, 0.8, 1.2)),
-             sphere("head", 0.029, (-0.032, -0.002, 0.086), yellow),
-             sphere("beak", 0.014, (-0.062, -0.002, 0.081), orange, (1.6, 1.0, 0.42)),
-             sphere("e1", 0.0045, (-0.05, -0.02, 0.095), black), sphere("e2", 0.0045, (-0.05, 0.016, 0.095), black)]
-    decor_finish(s, "decor_duck", parts, yaw=-35, light=0.55)
+    yellow = mat("duck", "#f2b830", 0.34, coat=0.35)
+    wing_col = mat("wing", "#e2a224", 0.36, coat=0.3)
+    orange = mat("beak", "#ff7438", 0.32, coat=0.35)
+    black = mat("eye", "#1c1f26", 0.2, coat=1.0)
+    white = mat("glint", "#ffffff", 0.1)
+    # Build facing -Y (directly toward the seated viewer), then rotate gently +22 deg so profile & cute face both shine!
+    parts = [
+        sphere("body", 0.042, (0, 0.004, 0.032), yellow, (0.98, 1.24, 0.78)),
+        sphere("tail", 0.016, (0, 0.052, 0.050), yellow, (0.72, 1.15, 1.15)),
+        cylinder("neck", 0.019, 0.026, (0, -0.022, 0.062), yellow, verts=28, r2=0.016),
+        sphere("head", 0.028, (0, -0.028, 0.084), yellow, (0.98, 1.02, 0.96)),
+        sphere("beak_top", 0.013, (0, -0.056, 0.080), orange, (1.10, 1.45, 0.38)),
+        sphere("beak_bot", 0.010, (0, -0.052, 0.075), orange, (0.95, 1.15, 0.28)),
+    ]
+    # Side wings tucked neatly along body
+    for side in (-1, 1):
+        w = sphere("wing%d" % side, 0.026, (side * 0.037, 0.010, 0.036), wing_col, (0.36, 1.15, 0.62))
+        w.rotation_euler = (math.radians(-10), math.radians(side * 12), math.radians(side * 8))
+        parts.append(w)
+        # Expressive eyes with tiny specular dot
+        parts.append(sphere("e%d" % side, 0.0044, (side * 0.015, -0.050, 0.090), black))
+        parts.append(sphere("eg%d" % side, 0.0016, (side * 0.016, -0.0535, 0.092), white))
+    decor_finish(s, "decor_duck", parts, yaw=28, light=0.6)
 
 
 def decor_robot():
@@ -566,26 +678,40 @@ def decor_robot():
 def decor_lucky_cat():
     s = reset()
     white = mat("white", "#f5f1ea", 0.3, coat=0.7)
-    red = mat("collar", "#d62828", 0.35, coat=0.4)
+    coral = mat("collar", "#e8563a", 0.35, coat=0.4)
     gold = mat("gold", "#e6b422", 0.2, 1.0)
-    black = mat("ink", "#141414", 0.3)
-    parts = [sphere("body", 0.04, (0, 0, 0.045), white, (1.0, 0.85, 1.1)),
-             sphere("head", 0.033, (0, -0.004, 0.106), white, (1.15, 1.0, 0.95))]
+    black = mat("ink", "#23262e", 0.3)
+    parts = [sphere("body", 0.04, (0, 0, 0.044), white, (1.0, 0.86, 1.08)),
+             sphere("head", 0.033, (0, -0.003, 0.104), white, (1.14, 1.0, 0.94))]
     for side in (-1, 1):
-        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.011, radius2=0.0, depth=0.022, location=(side * 0.022, -0.002, 0.137), rotation=(0, math.radians(side * 18), 0))
+        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.012, radius2=0.001, depth=0.024, location=(side * 0.021, -0.002, 0.132), rotation=(0, math.radians(side * 16), 0))
         ear = bpy.context.object
         smooth(ear)
         assign(ear, white)
-        parts.append(ear)
-        parts.append(sphere("eye", 0.0042, (side * 0.012, -0.0325, 0.11), black, (1.0, 0.5, 0.45)))
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.031, minor_radius=0.0042, location=(0, 0, 0.079))
+        bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=0.007, radius2=0.0005, depth=0.015, location=(side * 0.021, -0.0065, 0.130), rotation=(0, math.radians(side * 16), 0))
+        inner = bpy.context.object
+        smooth(inner)
+        assign(inner, coral)
+        parts += [ear, inner]
+        # Expressive smiling eyes + blush cheek dots
+        parts.append(sphere("eye%d" % side, 0.0048, (side * 0.013, -0.032, 0.108), black, (1.15, 0.5, 0.55)))
+        parts.append(sphere("cheek%d" % side, 0.0042, (side * 0.020, -0.0285, 0.098), coral, (1.1, 0.4, 0.7)))
+        for wi, dz in enumerate((-0.003, 0.002)):
+            whisk = cube("w%d_%d" % (side, wi), (0.012, 0.001, 0.0014), (side * 0.029, -0.024, 0.098 + dz), black)
+            whisk.rotation_euler = (0, math.radians(side * (6 if wi == 0 else -6)), 0)
+            parts.append(whisk)
+    parts.append(sphere("nose", 0.0034, (0, -0.035, 0.101), coral, (1.2, 0.7, 0.8)))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.031, minor_radius=0.0044, location=(0, 0, 0.078))
     collar = bpy.context.object
     smooth(collar)
-    assign(collar, red)
-    parts += [collar, sphere("bell", 0.007, (0, -0.031, 0.073), gold),
-              sphere("paw", 0.012, (0.036, -0.012, 0.112), white, (0.85, 0.85, 1.3)),
-              sphere("arm", 0.013, (0.034, -0.01, 0.085), white, (0.8, 0.8, 1.4))]
-    coin = cylinder("coin", 0.018, 0.003, (0, -0.035, 0.042), gold, verts=32)
+    assign(collar, coral)
+    parts += [collar, sphere("bell", 0.0072, (0, -0.031, 0.072), gold),
+              sphere("paw", 0.0125, (0.036, -0.012, 0.110), white, (0.88, 0.88, 1.25)),
+              sphere("arm", 0.013, (0.034, -0.01, 0.084), white, (0.82, 0.82, 1.35)),
+              sphere("arm_l", 0.012, (-0.030, -0.014, 0.062), white, (0.85, 0.9, 1.2))]
+    # Oval gold koban coin held in front
+    coin = cylinder("coin", 0.017, 0.0035, (0, -0.0345, 0.044), gold, verts=32)
+    coin.scale = (0.78, 1.0, 1.15)
     coin.rotation_euler = (math.radians(90), 0, 0)
     parts.append(coin)
     decor_finish(s, "decor_lucky_cat", parts, yaw=-10)

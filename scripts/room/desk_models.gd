@@ -23,9 +23,9 @@ const PALETTE := [INK, GRAPHITE, FOG, PAPER, OAK, SAGE, CORAL]
 const SNAP := 0.65
 const TOP := Rect2(-0.87, -0.37, 1.74, 0.555)
 const PLACEMENT := Rect2(-0.77, -0.295, 1.54, 0.445)
-const SLOT_POS := {"keyboard": Vector2(0, 0.028), "mouse": Vector2(0.343, 0.042),
-	"mug": Vector2(-0.328, 0.062), "plant": Vector2(-0.663, -0.248)}
-const SLOT_SCALE := {"keyboard": 1.15, "mouse": 0.91, "mug": 0.73, "plant": 0.80}
+const SLOT_POS := {"keyboard": Vector2(0, 0.028), "mouse": Vector2(0.348, 0.044),
+	"mug": Vector2(-0.362, 0.056), "plant": Vector2(-0.688, -0.150)}
+const SLOT_SCALE := {"keyboard": 1.15, "mouse": 0.98, "mug": 0.74, "plant": 0.76}
 
 var _camera: Camera3D
 var _props: Node3D
@@ -41,6 +41,8 @@ var _instances := {}
 var _scenes := {}
 var _toon_cache := {}        # original material id -> toon ShaderMaterial
 var _outlines: Array = []    # every outline pass, dimmed at night
+var _last_lighting := {}
+var _last_monitor := -1.0
 static var _shades: Array = []
 
 
@@ -96,20 +98,27 @@ func _build_worktop() -> void:
 	top.size = TOP.size
 	var surface := MeshInstance3D.new()
 	surface.mesh = top
-	surface.material_override = _toon_material(OAK, false)
+	var oak_top := _toon_material(OAK, false)
+	oak_top.set_shader_parameter("surface_pattern", 1)
+	oak_top.set_shader_parameter("pattern_tint", OAK_EDGE)
+	surface.material_override = oak_top
 	surface.position = Vector3(center.x, 0.001, center.y)
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(surface)
-	_slab(self, Vector3(center.x, -0.023, center.y), Vector3(TOP.size.x, 0.046, TOP.size.y), _toon_material(OAK_EDGE, false))
+	var oak_edge_mat := _toon_material(OAK_EDGE, false)
+	oak_edge_mat.set_shader_parameter("surface_pattern", 1)
+	oak_edge_mat.set_shader_parameter("pattern_tint", OAK_EDGE.darkened(0.25))
+	_slab(self, Vector3(center.x, -0.023, center.y), Vector3(TOP.size.x, 0.046, TOP.size.y), oak_edge_mat)
 	var graphite := _toon_material(GRAPHITE, true)
 	for x in [-0.76, 0.76]:
 		_slab(self, Vector3(x, -0.16, 0.103), Vector3(0.045, 0.29, 0.047), graphite)
 	_stand(Vector2(0, -0.218), Vector2(0.305, 0.137), 0.165, graphite)
-	_side_stand = _stand(Vector2(0.688, -0.120), Vector2(0.174, 0.119), 0.2, graphite)
-	# Nameplate: a coral-edged plate standing on the desk (paper at tier 2, metal from Mid-level).
+	_side_stand = _stand(Vector2(0.692, -0.178), Vector2(0.155, 0.108), 0.25, graphite)
+	# Nameplate: sleek coral-edged desk plate tucked cleanly between the mat and side monitor stand
 	_nameplate = Label3D.new()
-	_nameplate.position = Vector3(0.564, 0.030, 0.154)
-	_nameplate.pixel_size = 0.00058
+	_nameplate.position = Vector3(0.578, 0.022, -0.058)
+	_nameplate.rotation_degrees = Vector3(0.0, -10.0, 0.0)
+	_nameplate.pixel_size = 0.00046
 	_nameplate.font_size = 30
 	_nameplate.outline_size = 0
 	_nameplate.modulate = INK
@@ -117,8 +126,8 @@ func _build_worktop() -> void:
 	var face := _toon_material(PAPER, true)
 	var border := _toon_material(CORAL, false)
 	_plate = [face, border]
-	_slab(_nameplate, Vector3(0, -0.007, -0.013), Vector3(0.178, 0.047, 0.024), face)
-	_slab(_nameplate, Vector3(0, -0.007, -0.0145), Vector3(0.186, 0.055, 0.022), border)
+	_slab(_nameplate, Vector3(0, -0.005, -0.011), Vector3(0.144, 0.036, 0.018), face)
+	_slab(_nameplate, Vector3(0, -0.005, -0.0125), Vector3(0.151, 0.043, 0.016), border)
 
 
 func _stand(point: Vector2, base: Vector2, height: float, material: Material) -> Node3D:
@@ -143,10 +152,14 @@ func _slab(parent: Node, point: Vector3, dimensions: Vector3, material: Material
 
 ## One time-of-day preset sets every light and the shadow tint.
 func lighting(p: Dictionary, monitor: float) -> void:
+	if p == _last_lighting and is_equal_approx(monitor, _last_monitor):
+		return
+	_last_lighting = p.duplicate()
+	_last_monitor = monitor
 	_window.light_color = p["key"]
 	_window.light_energy = p["key_energy"]
 	_window.rotation_degrees = Vector3(p["key_pitch"], -38, 0)
-	_monitor_light.light_energy = float(p["monitor"]) * (0.35 + 0.65 * monitor) * 1.1
+	_monitor_light.light_energy = float(p["monitor"]) * (0.35 + 0.65 * monitor) * 1.15
 	_ambience.ambient_light_color = p["shadow"]
 	_ambience.ambient_light_energy = p["shadow_energy"]
 	for o: ShaderMaterial in _outlines:
@@ -191,7 +204,7 @@ func _toon_material(color: Color, outline: bool, base: BaseMaterial3D = null) ->
 
 ## Static so the art render tool (tools/render_toon.gd) makes exactly the same materials.
 ## Outline passes are appended to `outlines` so their brightness can follow the time of day.
-static func toon_material(color: Color, outline: bool, base: BaseMaterial3D = null, outlines: Array = []) -> ShaderMaterial:
+static func toon_material(color: Color, outline: bool, base: BaseMaterial3D = null, outlines: Array = [], pattern := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = TOON
 	if base != null:
@@ -200,6 +213,8 @@ static func toon_material(color: Color, outline: bool, base: BaseMaterial3D = nu
 			# Near-black plastics lose their form under toon bands; the palette's darkest body colour is Graphite.
 			color = color.lerp(GRAPHITE, clampf((0.16 - color.get_luminance()) / 0.16, 0.0, 1.0) * 0.75)
 	m.set_shader_parameter("albedo", color)
+	if pattern != 0:
+		m.set_shader_parameter("surface_pattern", pattern)
 	if base != null:
 		if base.albedo_texture != null:
 			m.set_shader_parameter("use_tex", true)
@@ -225,10 +240,10 @@ static func toon_material(color: Color, outline: bool, base: BaseMaterial3D = nu
 
 ## Gives a prop toon versions of its imported materials. Transparent surfaces (glass) keep theirs.
 func _style_instance(key: String) -> void:
-	style_tree(_instances[key]["pivot"], key != "mat", _toon_cache, _outlines)
+	style_tree(_instances[key]["pivot"], key != "mat", _toon_cache, _outlines, 2 if key == "mat" else 0)
 
 
-static func style_tree(root: Node, outline: bool, cache: Dictionary, outlines: Array = []) -> void:
+static func style_tree(root: Node, outline: bool, cache: Dictionary, outlines: Array = [], pattern := 0) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.get_surface_override_material_count():
 			var original := mesh.get_active_material(i)
@@ -237,9 +252,9 @@ static func style_tree(root: Node, outline: bool, cache: Dictionary, outlines: A
 			var base := original as BaseMaterial3D
 			if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and base.albedo_color.a < 0.99:
 				continue
-			var cache_key := "%d:%s" % [base.get_instance_id(), outline]
+			var cache_key := "%d:%s:%d" % [base.get_instance_id(), outline, pattern]
 			if not cache.has(cache_key):
-				cache[cache_key] = toon_material(base.albedo_color, outline, base, outlines)
+				cache[cache_key] = toon_material(base.albedo_color, outline, base, outlines, pattern)
 			mesh.set_surface_override_material(i, cache[cache_key])
 
 
@@ -253,7 +268,7 @@ func sync(slots: Array, placements: Array, tier: int) -> void:
 	(_plate[0] as ShaderMaterial).set_shader_parameter("albedo", FOG if metal else PAPER)
 	(_plate[0] as ShaderMaterial).set_shader_parameter("gloss", 0.6 if metal else 0.0)
 	_mat_height = 0.002
-	if tier < 1 and _pose("work_lamp", "scene_work_lamp", Vector2(0.682, -0.231), 0.0, Vector3.ONE * 0.79):
+	if tier < 1 and _pose("work_lamp", "scene_work_lamp", Vector2(0.715, -0.160), 0.0, Vector3.ONE * 0.78):
 		keep["work_lamp"] = true
 	var mat_id: String = DeskItems.equipped("mat").get("id", "mat_none")
 	if mat_id == "mat_none" and tier >= 2:

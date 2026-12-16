@@ -8,11 +8,11 @@ func _init() -> void:
 	tutorial = true
 	title = t("첫 출근: 업무 환경 익히기", "First day: learn your workstation")
 	objectives = [
-		{"id": "hello", "app": "chat",
+		{"id": "hello", "app": "chat", "target": "dm:alex",
 			"text": t("TeamChat에서 Alex에게 인사하기", "Say hi to Alex in TeamChat"),
 			"guide": t("화면 아래 독에서 말풍선 아이콘(TeamChat)을 누르고, Alex의 메시지 아래 답장 버튼을 고르세요.",
 				"Click the speech-bubble icon (TeamChat) in the dock, then pick a reply under Alex's message.")},
-		{"id": "wiki", "app": "wiki",
+		{"id": "wiki", "app": "wiki", "target": "workflow",
 			"text": t("Wiki에서 '온보딩 가이드' 읽기", "Read the 'Onboarding guide' in the Wiki"),
 			"guide": t("책 아이콘(Wiki)을 열고 왼쪽 목록에서 '온보딩 가이드'를 누르세요. 앞으로 하는 일의 흐름이 정리되어 있어요.",
 				"Open the book icon (Wiki) and click 'Onboarding guide' on the left. It describes how work flows here.")},

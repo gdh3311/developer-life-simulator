@@ -530,7 +530,7 @@ func _ending() -> void:
 	check(all_text.contains("CHAPTER 9"), "chapter 9 has its own ending screen")
 	check(all_text.contains(Game.npc_name(leaver)), "the ending shows %s's empty desk and chat" % leaver)
 	check(all_text.contains(Game.L("다음 달부터", "From next month")) == recovering, "the ending says where the player goes next")
-	check(_desktop._overlay.find_child("EpilogueButton", true, false) != null, "with no chapter 10 yet, the ending offers the ending so far")
+	check(Story.can_continue_chapter() and _desktop._overlay.find_child("EpilogueButton", true, false) == null, "chapter 9 now opens chapter 10")
 	Game._save()
 	check(Game.load_game(), "the finished chapter 9 save loads")
 	await Story.resume()

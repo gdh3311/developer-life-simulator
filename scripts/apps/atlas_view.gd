@@ -47,7 +47,7 @@ func run() -> Dictionary:
 	busy = true
 	error = ""
 	_render()
-	var dir := ProjectSettings.globalize_path("user://sandbox/atlas_week")
+	var dir := Workspace.root.path_join("atlas_week")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var ok := _write(dir.path_join("dual_write.ts"), Workspace.read_file(SOURCE)) \
 		and _write(dir.path_join("atlas_week.mjs"), FileAccess.get_file_as_string("res://content/web/atlas/atlas_week.mjs"))

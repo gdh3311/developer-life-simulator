@@ -5,6 +5,8 @@ extends Node
 const Desktop := preload("res://scripts/desktop/desktop.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Dashboard := preload("res://scripts/apps/dashboard_app.gd")
+const TaskBoard := preload("res://scripts/apps/tasks_app.gd")
+const Stats := preload("res://scripts/story/mission_stats.gd")
 var _checks := 0
 var _failures := 0
 
@@ -43,6 +45,10 @@ func _run() -> void:
 	Game.lang = "ko"
 	Game.reset_state()
 	Game.state["player_name"] = "Career Tester"
+	check(c().goals() == ["no_main", "explain_pr", "social"], "day one offers goals that fit onboarding")
+	c().st()["goals"] = ["repro_first", "ci_catch", "social"]
+	c().st()["goals_done"] = ["repro_first"]
+	check(c().goals() == ["repro_first", "no_main", "social"], "an in-progress save keeps rewards and replaces unsupported goals")
 	Game.state["day"] = 5
 	Game.state["rank"] = 1
 	get_tree().root.content_scale_size = Vector2i(1080, 740)
@@ -182,7 +188,148 @@ func _run() -> void:
 	Game.state["career"] = {}
 	check(Game.load_game() and c().xp("testing") == xp_before and c().grade(5) == "S", "career progress survives save and load")
 
+	await _test_task_filters()
+	await _test_mission_stats()
 	Sfx.stop_all()
 	await pause(0.12)
 	print("CAREER_QA: %d checks, %d failures" % [_checks, _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+func _test_mission_stats() -> void:
+	Game.reset_state()
+	Game.state_reset.emit()
+	c().gain("craft", 10)
+	Game.inc_stat("ci_fail", 3)
+	Story.start_new()
+	Story.active.data()["_intro_complete"] = true
+	Workspace.tests_finished.emit({"ok": false, "failed": 3})
+	Game.emit_event("tests", {"ok": false, "failed": 3})
+	Workspace.tests_finished.emit({"ok": true, "passed": 3})
+	Game.inc_stat("ci_fail")
+	Game.emit_event("ci", {"pr": 42, "ok": false})
+	c().gain("craft", 7)
+	var row: Dictionary = Stats.summary().active
+	check(row.minutes == 10 and row.local == 1 and row.ci == 1, "two local runs, one failed run with three cases and one new CI failure")
+	check(row.xp.craft == 7 and row.xp.testing == c().xp("testing"), "mission XP uses actual gains and excludes earlier XP")
+	check(Game._save() and Game.load_game(), "active mission stats save and load")
+	Story.resume()
+	Game.emit_event("ci", {"pr": 42, "ok": false})
+	Game.advance(8)
+	Workspace.tests_finished.emit({"ok": false, "failed": 1})
+	row = Stats.summary().active
+	check(row.minutes == 23 and row.local == 2 and row.ci == 1 and not row.partial, "resume preserves baseline and ignores restored CI")
+	Story.finish_mission(Story.active)
+	Story.finish_mission(Story.active)
+	Game.advance(4)
+	c().gain("craft", 9)
+	check(Game._save() and Game.load_game(), "finished mission stats save and load")
+	var report := Stats.summary()
+	check(report.active.is_empty() and report.history.size() == 1 and report.totals.minutes == 23 and report.totals.xp.craft == 7, "one frozen completion excludes later time and XP")
+	Game.state.story.d1_01.erase("metrics")
+	Game.state.story.d1_02 = {"status": "active", "obj": {}, "data": {"_intro_complete": true}}
+	Story.resume()
+	report = Stats.summary()
+	check(report.untracked == 1 and report.history.is_empty() and report.active.partial and report.totals.minutes == 0 and report.totals.xp.craft == 0, "legacy save starts tracking now without invented stats")
+	Game.advance(6)
+	c().gain("craft", 5)
+	for i in range(2, 8):
+		var id: String = Story.missions()[i].id
+		Game.state.story[id] = {"status": "done", "metrics": row.duplicate(true)}
+		Game.state.story[id].metrics.day = i
+	report = Stats.summary()
+	check(report.totals.minutes == 144 and report.totals.local == 12 and report.totals.ci == 6 and report.totals.xp.craft == 47, "totals combine active and recorded completions")
+	for lang in ["ko", "en"]:
+		Game.lang = lang
+		var dash := Dashboard.new()
+		dash.theme = UITheme.build()
+		dash.size = Vector2(880, 500)
+		add_child(dash)
+		dash.find_child("OpenMissionStats", true, false).pressed.emit()
+		await get_tree().process_frame
+		check(_has_label(dash, Game.L("업무 통계", "Mission statistics")) and _has_label(dash, Game.L("진행 중  ·  기록 시작 이후", "In progress  ·  Since tracking began")) and dash.size.x <= 880, lang + " localized stats and partial mission fit Dashboard")
+		check(_has_label(dash, Game.L("7일차 완료", "Completed on day 7")), lang + " newest completions first")
+		check(_has_label(dash, Game.L("6분   ·   로컬 테스트 실패 0회   ·   CI 실패 0회   ·   XP +5", "6 min   ·   Local test failures 0   ·   CI failures 0   ·   XP +5")) and _has_label(dash, Game.L("제품 +5", "Product +5")), lang + " displays separate failures, minutes and skill gain")
+		dash.find_child("Older", true, false).pressed.emit()
+		check(_has_label(dash, Game.L("2일차 완료", "Completed on day 2")), lang + " older results accessible")
+		dash.find_child("Newer", true, false).pressed.emit()
+		dash.find_child("StatsBack", true, false).pressed.emit()
+		check(dash.find_child("OpenMissionStats", true, false) != null, lang + " returns to Dashboard")
+		dash.free()
+	# Chapter 6 registers after Chapter 7, while both Chapter 7 missions share day 19.
+	for id in ["c06_04", "c07_01", "c07_02"]:
+		Game.state.story[id] = {"status": "done", "metrics": row.duplicate(true)}
+		Game.state.story[id].metrics.day = Story.mission(id).day
+	var recent: Array = Stats.summary().history.slice(0, 3)
+	check(recent.map(func(entry: Dictionary) -> String: return entry.id) == ["c07_02", "c07_01", "c06_04"], "history sorts by completion day then reverse mission order within the day")
+	Game.reset_state()
+	Game.state_reset.emit()
+	report = Stats.summary()
+	check(report.history.is_empty() and report.active.is_empty() and report.totals.minutes == 0, "fresh game clears history")
+	# Drain the tutorial intro and finish_mission timers after invalidating their missions.
+	await pause(2.6)
+
+
+func _has_label(root: Node, text: String) -> bool:
+	for label in root.find_children("*", "Label", true, false):
+		if label.text == text:
+			return true
+	return false
+
+
+func _search_for(board: TaskBoard, query: String) -> void:
+	board._search.text = query
+	board._search.text_changed.emit(query)
+
+
+func _test_task_filters() -> void:
+	var original: Array = Game.state["issues"]
+	var language := Game.lang
+	for lang in ["ko", "en"]:
+		Game.lang = lang
+		Game.state["issues"] = [
+			{"id": "QA-41", "title": Game.LL("주문 수정", "Fix orders"), "kind": "bug", "owner": "me", "status": "todo"},
+			{"id": "QA-42", "title": Game.LL("주문 검토", "Review orders"), "kind": "review", "owner": "Mina", "status": "progress"},
+			{"id": "QA-53", "title": Game.LL("결제", "Payment"), "kind": "feature", "owner": "나", "status": "todo"},
+		]
+		var before: Array = Game.state["issues"].duplicate(true)
+		var board := TaskBoard.new()
+		board.theme = UITheme.build()
+		board.size = Vector2(880, 460)
+		add_child(board)
+		board._tabs.current_tab = 0
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(board.size.x <= 880 and board._search.size.x >= 110, lang + " filters fit the board")
+		check(board._mine.text == Game.L("내 업무만", "Mine only") and board._reset.text == Game.L("초기화", "Reset"), lang + " filter controls are localized")
+		var current := board._current.get_child(0)
+		_search_for(board, " a-4 ")
+		check(board._count.text == Game.L("2/3건", "2 of 3") and not _has_label(board._board, "QA-53"), lang + " partial ID ignores case and outer spaces")
+		_search_for(board, "ATuR")
+		check(_has_label(board._board, "QA-53") and not _has_label(board._board, "QA-41"), lang + " partial kind matches")
+		_search_for(board, "iNa")
+		check(_has_label(board._board, "QA-42") and not _has_label(board._board, "QA-53"), lang + " partial owner matches")
+		_search_for(board, Game.L("나", "ME"))
+		check(_has_label(board._board, "QA-41") and _has_label(board._board, "QA-53"), lang + " both stored owners match the displayed name")
+		var query := Game.L("주문", "OrDeR")
+		_search_for(board, query)
+		check(board._count.text == Game.L("2/3건", "2 of 3"), lang + " localized title matches")
+		board._mine.button_pressed = true
+		check(board._count.text == Game.L("1/3건", "1 of 3") and _has_label(board._board, "QA-41"), lang + " mine intersects with title search")
+		check(_has_label(board._board.get_child(1), Game.L("일치 항목 없음", "No matches")) and _has_label(board._board.get_child(2), Game.L("비어 있음", "Empty")), lang + " filtered and empty columns differ")
+		check(board._current.get_child(0) == current and Game.state["issues"] == before, lang + " filters leave current task and issue data alone")
+		board._search.grab_focus()
+		board._search.caret_column = 1
+		Game.set_issue("QA-41", "done")
+		await get_tree().process_frame
+		check(board._search.has_focus() and board._search.caret_column == 1 and board._search.text == query and board._mine.button_pressed, lang + " live update preserves filters and caret")
+		check(_has_label(board._board.get_child(2), "QA-41") and board._count.text == Game.L("1/3건", "1 of 3"), lang + " matching issue moves with status")
+		board.open_product_tab("products")
+		Game.issues_changed.emit()
+		check(board._tabs.current_tab == 2, lang + " updates leave product work open")
+		board._tabs.current_tab = 0
+		board._reset.pressed.emit()
+		check(board._search.text.is_empty() and not board._mine.button_pressed and board._count.text == Game.L("3/3건", "3 of 3"), lang + " reset restores all issues")
+		board.free()
+	Game.state["issues"] = original
+	Game.lang = language

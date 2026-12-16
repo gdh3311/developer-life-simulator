@@ -8,14 +8,14 @@ func _init() -> void:
 	tutorial = true
 	title = t("병합 후 정리", "Clean up after a merge")
 	objectives = [
-		{"id": "sync", "app": "terminal",
+		{"id": "sync", "app": "pork", "alternative": "terminal",
 			"text": t("로컬 main 최신화", "Update your local main"),
-			"guide": t("병합은 원격(CodeHub)에서 일어났어요. 내 컴퓨터의 main은 아직 예전 상태예요.\n  git switch main\n  git pull",
-				"The merge happened on the remote. Your local main is still old.\n  git switch main\n  git pull")},
-		{"id": "cleanup", "app": "terminal",
+			"guide": t("Pork Git에서 main을 선택하고 전환한 다음 Pull을 누르세요. 터미널에서는 아래 두 명령을 실행할 수 있어요.\n  git switch main\n  git pull",
+				"In Pork Git, select main, switch to it, then click Pull. Or run these commands in Terminal:\n  git switch main\n  git pull")},
+		{"id": "cleanup", "app": "pork", "alternative": "terminal",
 			"text": t("병합된 작업 브랜치 지우기", "Delete the merged branch"),
-			"guide": t("다 쓴 브랜치는 정리해요:\n  git branch -d docs/fix-typo\n  git branch 로 남은 브랜치를 확인해 보세요.",
-				"Tidy up branches you're done with:\n  git branch -d docs/fix-typo\nThen run git branch to see what's left.")},
+			"guide": t("Pork Git 목록에서 첫 PR에 사용한 브랜치를 고르고 '브랜치 삭제'를 누르세요. 터미널에서는 git branch -d 뒤에 브랜치 이름을 붙이세요.",
+				"Select the branch you used for your first PR in Pork Git and click Delete branch. In Terminal, run git branch -d followed by its name.")},
 	]
 
 
@@ -29,34 +29,47 @@ func begin() -> void:
 	await wait(1.0)
 	if not is_current():
 		return
-	say("daniel", t("점심 잘 먹었어요? 오후엔 정리부터 하죠. 병합된 PR은 로컬 main도 최신으로 받아 두고, 다 쓴 브랜치는 지우는 습관을 들여요.",
-		"Good lunch? Let's tidy up first. After a merge, update your local main and delete the branch you no longer need."))
-	if await Workspace.local_main_synced():
-		if not is_current():
-			return
-		complete("sync")
+	say("daniel", t("점심 잘 먹었어요? 오후엔 정리부터 하죠. Pork Git에서 main으로 전환하고 Pull을 누른 뒤, 첫 PR에 쓴 브랜치를 지워요.",
+		"Good lunch? Let's tidy up first. Switch to main in Pork Git, click Pull, then delete the branch you used for your first PR."),
+		{"link": {"app": "pork", "label": t("Pork Git 열기", "Open Pork Git")}})
+	await _check_cleanup()
+
+
+func resume() -> void:
+	if all_done():
+		super.resume()
+	else:
+		_check_cleanup()
 
 
 func on_event(kind: String, d: Dictionary) -> void:
-	if kind.begins_with("git_") or kind == "command_finished":
-		if not is_done("sync"):
-			var synced := await Workspace.local_main_synced()
-			if not is_current():
-				return
-			if synced:
-				complete("sync")
-		if kind == "command_finished" and int(d.get("code", -1)) == 0 and is_git(d["argv"], "branch") and is_done("sync"):
-			var branches := await Workspace.local_branches()
-			if not is_current():
-				return
-			if not branches.any(func(b: String) -> bool: return b.begins_with("docs/")):
-				complete("cleanup")
+	if kind == "command_finished" and int(d.get("code", -1)) == 0:
+		var argv: Array = d["argv"]
+		if is_git(argv, "branch") or is_git(argv, "pull") or is_git(argv, "switch") or is_git(argv, "checkout"):
+			_check_cleanup()
+
+
+func _check_cleanup() -> void:
+	if Game.pending_choice("d1_lunch"):
+		return
+	if not is_done("sync"):
+		var synced := await Workspace.local_main_synced()
+		if not is_current() or not synced:
+			return
+		complete("sync")
+	if not is_done("cleanup"):
+		var first_pr := story.mission("d1_02").pr() as Dictionary
+		var branches := await Workspace.local_branches()
+		if not is_current():
+			return
+		if not branches.has(first_pr.get("branch", "docs/fix-typo")):
+			complete("cleanup")
 	if all_done() and not data().get("finished", false):
 		data()["finished"] = true
 		Game.relate("daniel", {"work": 2})
 		await wait(1.0)
 		if not is_current():
 			return
-		say("alex", t("첫날 고생 많았어요! 오늘은 여기까지예요. 내일부터 진짜 버그를 맡게 될 거예요. 상단의 '퇴근하기'를 누르세요.",
-			"Great first day! That's it for today. Tomorrow you'll get a real bug. Press 'Clock out' at the top."))
+		say("alex", t("첫 PR 수고했어요. 내일은 달빛상점 문의부터 볼 거예요. 주문 내역에 뜨는 자기 이름이 이상하다는 제보가 들어왔어요. 퇴근 화면에서 어떤 화면인지 미리 볼 수 있어요.",
+			"Nice work on your first PR. Tomorrow we'll look at a Moonlight report. A shopper saw a strange name on their orders page. You can preview it from the clock-out summary."))
 		finish()

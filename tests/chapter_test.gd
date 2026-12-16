@@ -3,6 +3,7 @@ extends Node
 
 const Solutions := preload("res://tests/chapter_solutions.gd")
 const Pork := preload("res://scripts/apps/pork_app.gd")
+const PORK_FIRST_BRANCH := "docs/readme-product"
 var _terminal: Control
 var _ide: Control
 var _ai: Control
@@ -101,11 +102,11 @@ func first_pr_with_pork() -> Dictionary:
 	await wait_until(func() -> bool: return pork._history.item_count > 0 and not pork._reading, "Pork displays real commits")
 	var initial_tokens := Game.ai_tokens_remaining()
 	check(not _ai._on_delegate(true) and Game.ai_tokens_remaining() == initial_tokens, "auto-apply cannot spend tokens or write on main")
-	pork._branch_name.text = "docs/fix-typo"
+	pork._branch_name.text = PORK_FIRST_BRANCH
 	await pork._new_branch()
-	check(Workspace.branch == "docs/fix-typo" and Story.active.is_done("branch"), "Pork creates the real branch and advances the mission")
+	check(Workspace.branch == PORK_FIRST_BRANCH and Story.active.is_done("branch"), "Pork creates the real branch and advances the mission")
 	var before := Workspace.read_file("README.md")
-	check("docs/fix-typo" in await _ai._on_repository(), "AICode reads the actual working branch")
+	check(PORK_FIRST_BRANCH in await _ai._on_repository(), "AICode reads the actual working branch")
 	check(_ai._on_delegate() and Workspace.read_file("README.md") == before and Game.stat("ai_used") == 0, "AICode previews the first task without changing files or stats")
 	check(Game.ai_tokens_remaining() == initial_tokens - 60 - 320, "the repository request and draft consume their displayed token prices")
 	await edit("README.md", before + "\nQA note.\n")
@@ -140,9 +141,35 @@ func first_pr_with_pork() -> Dictionary:
 	check(await pork._execute(["push"]) and Story.active.is_done("push"), "Pork pushes to the same remote used by CodeHub")
 	await wait_until(func() -> bool: return not pork._dirty and not pork._reading, "Pork refreshes after push")
 	pork.queue_free()
-	var opened := await CodeHub.open_pr("docs/fix-typo", "docs: correct the product name", "Fixed the Commerce Cloud name in README.")
+	var opened := await CodeHub.open_pr(PORK_FIRST_BRANCH, "docs: correct the product name", "Fixed the Commerce Cloud name in README.")
 	check(opened.get("ok", false), "CodeHub opens the PR from the branch pushed in Pork")
 	return opened.get("pr", {})
+
+
+func clean_up_with_pork() -> void:
+	var pork := Pork.new()
+	add_child(pork)
+	await wait_until(func() -> bool: return pork._branches.item_count > 0 and not pork._reading, "Pork lists branches after the first merge")
+	await pork._execute(["switch", "main"])
+	await wait_until(func() -> bool: return not pork._dirty and not pork._reading, "Pork refreshes after switching to main")
+	await pork._remove_merged_branch(PORK_FIRST_BRANCH)
+	check(PORK_FIRST_BRANCH in await Workspace.local_branches(), "Pork protects the branch until the merge is pulled into local main")
+	await pork._execute(["pull", "--ff-only"])
+	await wait_until(func() -> bool: return not pork._dirty and not pork._reading, "Pork refreshes after pulling the merge")
+	for index in pork._branches.item_count:
+		if pork._branches.get_item_metadata(index) == PORK_FIRST_BRANCH:
+			pork._branches.select(index)
+			pork._branches.item_selected.emit(index)
+			break
+	check(not pork._delete_branch.disabled, "selecting the first PR branch enables deletion")
+	pork._delete_branch.pressed.emit()
+	if is_instance_valid(pork._confirm_delete):
+		pork._confirm_delete.confirmed.emit()
+	await wait_until(func() -> bool: return Game.state["story"]["d1_03"]["obj"].get("cleanup", false), "deleting the merged custom branch in Pork completes the mission")
+	check(not PORK_FIRST_BRANCH in await Workspace.local_branches() and PORK_FIRST_BRANCH in await Workspace.remote_branches(),
+		"deletion removes only the local branch")
+	await wait_until(func() -> bool: return not pork._reading and not pork._working and not pork._dirty, "Pork finishes the cleanup refresh")
+	pork.queue_free()
 
 
 func first_pr_in_terminal() -> Dictionary:
@@ -238,9 +265,11 @@ func _run() -> void:
 	if not await merged(onboarding_pr) or not await wait_mission("d1_03"):
 		await finish()
 		return
-	await sync_main()
-	await command("git branch -d docs/fix-typo")
-	await command("git branch")
+	if _profile == "prevent":
+		await clean_up_with_pork()
+	else:
+		await sync_main()
+		await command("git branch -d docs/fix-typo")
 	await next_day()
 	if not await wait_mission("d2_04"):
 		await finish()
@@ -439,5 +468,7 @@ func finish() -> void:
 	print("CHAPTER_QA: %d checks, %d failures" % [_checks, _failures])
 	print("PROCESS_REPLAY: jobs=", Workspace.active_jobs, " stderr_orphans=", Workspace.ProcJob._orphans.size())
 	Sfx.stop_all()
-	await get_tree().create_timer(0.1, true, false, true).timeout
+	for player in Sfx._players + [Sfx._featured] + Sfx._score_players.values():
+		player.stream = null
+	await get_tree().create_timer(0.3, true, false, true).timeout
 	get_tree().quit(0 if _failures == 0 else 1)

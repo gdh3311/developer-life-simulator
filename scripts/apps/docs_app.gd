@@ -19,7 +19,7 @@ func _ready() -> void:
 	get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Story.objectives_changed.connect(_render)
 	Game.event.connect(func(kind: String, _d: Dictionary) -> void:
-		if kind in ["arc_stage", "arc_status", "form_submitted", "delegation_opened", "delegation_reported", "delegation_reopened", "delegation_done"]:
+		if kind in ["arc_stage", "arc_status", "form_submitted", "delegation_opened", "delegation_assigned", "delegation_reported", "delegation_reopened", "delegation_done"]:
 			_render())
 	_render()
 
@@ -51,11 +51,24 @@ func _key(spec: Dictionary) -> String:
 func _render() -> void:
 	UITheme.clear(_root)
 	var list := forms()
-	if list.is_empty():
+	var console: bool = Story.active != null and (Story.active.id == "c10_05" or (Story.active.id == "c10_03" and Story.active.is_done("merged")))
+	if console:
+		preload("res://scripts/apps/mosaic_console.gd").add_to(_root, Story.active)
+	var Cutover := preload("res://scripts/apps/cutover_console.gd")
+	if Cutover.shows(Story.active):
+		console = true
+		Cutover.add_to(_root, Story.active)
+	if list.is_empty() and not console:
 		_root.add_child(UITheme.bold("Docs", 17))
 		_root.add_child(UITheme.label(Game.L("지금 작성할 문서가 없습니다. 업무나 동료가 문서를 요청하면 여기에 나타납니다.",
 			"No documents to write right now. They appear here when a task or a teammate asks for one."), 13, UITheme.MUTED))
 	for spec in list:
+		if spec.get("owner") == "delegation":
+			var request: Dictionary = Story.delegation.request(spec["id"])
+			if not request["jobs"].is_empty():
+				_root.add_child(_handoff_status(request))
+			if request["status"] == "waiting":
+				continue
 		if spec.get("live", false) and not spec["done"]:
 			# Delegation warnings depend on what else is picked on the same form.
 			spec = Story.delegation.form_spec(spec["id"], _picks.get(_key(spec), {}))
@@ -65,6 +78,41 @@ func _render() -> void:
 		_root.add_child(UITheme.label(Game.L("내 문서함  ·  %d", "My documents  ·  %d") % past.size(), 12, UITheme.MUTED))
 		for doc in past:
 			_root.add_child(_archived(doc))
+
+
+func _handoff_status(request: Dictionary) -> Control:
+	var card := UITheme.panel(UITheme.BG2, 10, 12, UITheme.LINE)
+	var rows := UITheme.vbox(8)
+	card.add_child(rows)
+	rows.add_child(UITheme.bold(Game.L("진행 중인 위임 · %s", "Handoff status · %s") % Game.tx(request["spec"]["title"]), 15))
+	var today := Game.day() * 1440
+	var next := INF
+	for piece: Dictionary in request["spec"]["pieces"]:
+		var job: Dictionary = request["jobs"].get(piece["id"], {})
+		if job.is_empty():
+			continue
+		var color := UITheme.TEXT2
+		match job["status"]:
+			"assigned":
+				var due := int(job["due"]) - today
+				if due >= Game.minutes() and due < 24 * 60:
+					next = minf(next, due)
+			"ok":
+				color = UITheme.OK
+			"failed":
+				color = UITheme.WARN
+		rows.add_child(UITheme.wrap(Game.tx(Story.delegation.status_line(piece, job)), 13, color))
+	if next < INF and request["status"] == "waiting":
+		var wait_button := UITheme.button(Game.L("다음 보고까지 기다리기", "Wait for the next report"))
+		wait_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		wait_button.pressed.connect(func() -> void:
+			if request["status"] == "waiting":
+				if int(next) > Game.minutes():
+					Game.set_time(int(next))
+				else:
+					Story.delegation.check())
+		rows.add_child(wait_button)
+	return card
 
 
 ## Every document you submitted in finished tasks, newest first, with comments from others.

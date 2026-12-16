@@ -104,6 +104,12 @@ const ORDER := ["idempotency_evidence", "log_contract", "ledger_evidence", "hand
 
 ## Where a grade came from, for the "source" line.
 const SOURCES := {
+	"c10_03": {"ko": "어제 환불된 오늘 주문", "en": "Today's order, refunded yesterday"},
+	"c10_04": {"ko": "소유하지 않는 데이터", "en": "Data we don't own"},
+	"c10_05": {"ko": "중간에 멈추는 연습", "en": "Stopping halfway"},
+	"c11_05": {"ko": "계속할지 돌아갈지", "en": "Keep going or go back"},
+	"c11_06": {"ko": "맡겨야 끝나는 일", "en": "Work that only ends if you hand it over"},
+	"c11_07": {"ko": "다음 교대자에게", "en": "To the next shift"},
 	"c02_03": {"ko": "같은 요청 두 번", "en": "The same request twice"},
 	"c02_04": {"ko": "남겨야 할 로그", "en": "What the log should keep"},
 	"c02_06": {"ko": "버튼 바깥의 중복", "en": "Duplicates beyond the button"},

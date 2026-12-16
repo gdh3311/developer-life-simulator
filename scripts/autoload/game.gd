@@ -18,13 +18,17 @@ signal ai_tokens_changed
 
 const DAY_NAMES := ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 const DAY_START := 9 * 60
-const SAVE_PATH := "user://sandbox/save.json"
+const Slots := preload("res://scripts/services/save_slots.gd")
+var SAVE_PATH: String:
+	get:
+		return Slots.path(Workspace.slot)
 const SETTINGS_PATH := "user://settings.json"
 const AI_DAILY_TOKENS := 1000
 const SaveStore := preload("res://scripts/services/save_store.gd")
 const Chapters := preload("res://scripts/story/chapters.gd")
 
 const NPCS := {
+	"bom": {"name": {"ko": "이봄", "en": "Bom Lee"}, "role": {"ko": "신입 개발자", "en": "New Developer"}, "color": "6edbb1"},
 	"alex": {"name": "Alex Kim", "role": {"ko": "프로덕트 매니저", "en": "Product Manager"}, "color": "f5a524"},
 	"daniel": {"name": "Daniel Park", "role": {"ko": "시니어 백엔드 엔지니어", "en": "Senior Backend Engineer"}, "color": "4f8cff"},
 	"mina": {"name": "Mina Choi", "role": {"ko": "QA 엔지니어", "en": "QA Engineer"}, "color": "3ddc84"},
@@ -50,6 +54,8 @@ const SALARY := [80000, 120000, 140000, 170000]
 var lang := "ko"
 var state := {}
 var _save_pending := false
+var _saving_enabled := false
+var _revision := "-/-"
 var last_load_error := ""
 var last_load_recovered := false
 
@@ -57,6 +63,7 @@ var last_load_recovered := false
 func _ready() -> void:
 	_load_settings()
 	reset_state()
+	_saving_enabled = Slots.inspect(1).status == "empty"
 	Workspace.git_event.connect(func(kind: String, detail: String) -> void:
 		emit_event("git_" + kind, {"branch": detail}))
 	Workspace.tests_finished.connect(func(r: Dictionary) -> void:
@@ -94,6 +101,7 @@ func _default_state() -> Dictionary:
 		"monitor": {"status": {"api": "ok", "auth": "ok", "payments": "ok"}, "mode": "normal"},
 		"connectly": {"inbox": [], "endorsements": {}},
 		"flags": {},
+		"editor_drafts": {},
 	}
 
 
@@ -104,6 +112,7 @@ func _load_settings() -> void:
 	if typeof(data) == TYPE_DICTIONARY:
 		lang = String(data.get("lang", "ko"))
 		walkby_enabled = bool(data.get("walkby", true))
+		tutorial_details = bool(data.get("tutorial_details", true))
 
 
 func has_settings() -> bool:
@@ -117,6 +126,7 @@ func set_language(l: String) -> void:
 
 ## Accessibility: the "boss walks by while you're slacking" event can be turned off.
 var walkby_enabled := true
+var tutorial_details := true
 ## Event cards (scripts/story/events.gd). Off inside the isolated QA projects so scripted checks
 ## stay deterministic; the events suite turns it back on.
 var events_enabled := not String(ProjectSettings.get_setting("application/config/name")).begins_with("codien-gameplay-qa-")
@@ -127,9 +137,14 @@ func set_walkby(on: bool) -> void:
 	_store_settings()
 
 
+func set_tutorial_details(on: bool) -> void:
+	tutorial_details = on
+	_store_settings()
+
+
 func _store_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"lang": lang, "walkby": walkby_enabled}))
+	f.store_string(JSON.stringify({"lang": lang, "walkby": walkby_enabled, "tutorial_details": tutorial_details}))
 	f.close()
 
 
@@ -160,41 +175,96 @@ func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_PATH + ".bak")
 
 
+func choose_slot(number: int, action: String, shown: Dictionary) -> bool:
+	if not Slots.valid(number) or shown != Slots.inspect(number) or Workspace.busy() or Workspace.is_ready or Workspace.slot_locked:
+		return false
+	match action:
+		"start":
+			if shown.status != "empty":
+				return false
+		"continue":
+			if shown.status != "ready":
+				return false
+		"restore":
+			if shown.status not in ["ready", "recover"] or shown.backup == "" or not SaveStore.restore(Slots.path(number), _default_state()):
+				return false
+		"reset":
+			if shown.status in ["newer", "empty"]:
+				return false
+		_:
+			return false
+	if not Workspace.select_slot(number):
+		return false
+	_saving_enabled = false
+	if action == "reset":
+		return new_game()
+	reset_state()
+	if action == "start":
+		_revision = "-/-"
+		return true
+	if not load_game():
+		return false
+	last_load_recovered = action == "restore"
+	return true
+
+
 func load_game() -> bool:
-	var loaded := SaveStore.read(SAVE_PATH, _default_state())
+	_saving_enabled = false
+	var loaded := SaveStore._read_one(SAVE_PATH, _default_state())
 	last_load_error = loaded.get("error", "")
 	last_load_recovered = loaded.get("recovered", false)
 	if not loaded["ok"]:
 		return false
+	if loaded.data.get("save_slot", 1) != Workspace.slot:
+		last_load_error = "mismatch"
+		return false
 	state = loaded["data"]
+	_revision = Slots.revision(SAVE_PATH)
+	_saving_enabled = true
 	ai_tokens_changed.emit()
 	time_changed.emit(day(), minutes())
 	return true
 
 
 func save_soon() -> void:
-	if _save_pending:
+	if _save_pending or not _saving_enabled:
 		return
 	_save_pending = true
 	_save.call_deferred()
 
 
-func _save() -> void:
+func save_initial() -> bool:
+	if not Workspace.is_ready or not Slots.complete(Workspace.root) or has_save():
+		return false
+	_saving_enabled = true
+	return _save()
+
+
+func _save() -> bool:
 	_save_pending = false
-	if not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("user://sandbox")):
-		return
+	if not _saving_enabled or not DirAccess.dir_exists_absolute(Workspace.root):
+		return false
+	state["save_slot"] = Workspace.slot
 	if Workspace.is_ready and not Workspace._snap.is_empty():
 		state["workspace_checkpoint"] = {"head": Workspace._snap["head"], "branch": Workspace._snap["branch"], "remote_main": Workspace._snap["remote"].get("main", "")}
-	if not SaveStore.write(SAVE_PATH, state, _default_state()):
+	if Slots.revision(SAVE_PATH) != _revision or not SaveStore.write(SAVE_PATH, state, _default_state()):
 		notify("dashboard", L("저장하지 못했습니다", "Could not save"), L("이전 저장은 유지됩니다. 저장 공간과 파일 권한을 확인해 주세요.", "The previous save is retained. Check free space and file permissions."))
+		return false
+	_revision = Slots.revision(SAVE_PATH)
+	return true
 
 
 func new_game() -> bool:
-	if Workspace.active_jobs > 0 or Workspace._bot_busy or Workspace._ci_busy:
+	if Workspace.busy():
 		notify("dashboard", L("작업을 마치는 중입니다", "Work is still finishing"), L("Git 또는 테스트가 끝난 뒤 다시 시작해 주세요.", "Wait for Git or tests to finish, then try again."))
 		return false
+	if Slots.inspect(Workspace.slot).status == "newer" or not Workspace.wipe():
+		notify("dashboard", L("새 게임 시작 실패", "Unable to start over"), L("슬롯 버전과 파일 권한을 확인하세요.", "Check the slot version and file permissions."))
+		return false
+	_saving_enabled = false
+	_revision = "-/-"
 	reset_state()
-	Workspace.wipe()
+	last_load_recovered = false
 	state_reset.emit()
 	return true
 

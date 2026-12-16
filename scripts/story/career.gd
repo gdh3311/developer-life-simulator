@@ -38,6 +38,8 @@ const GOALS := {
 }
 const GOAL_REWARD := 8000
 const GOAL_XP := 15
+const ONBOARDING_GOALS := ["no_main", "explain_pr", "social"]
+const BUG_FIX_GOALS := ["repro_first", "ci_catch", "leave_tests"]
 
 ## Achievements: id → {name, desc, icon}. Checked whenever something happens.
 const ACHIEVEMENTS := {
@@ -135,6 +137,8 @@ func gain(skill: String, amount: int) -> void:
 func _ensure_day() -> void:
 	var c := st()
 	if int(c.get("day", -1)) == Game.day():
+		if Game.day() == 1 and not Game.state["day_done"]:
+			_update_onboarding_goals(c)
 		return
 	c["day"] = Game.day()
 	c["xp_today"] = {}
@@ -142,6 +146,18 @@ func _ensure_day() -> void:
 	c["today"] = {"test_cases": _test_case_count()}
 	c["goals_done"] = []
 	c["goals"] = _pick_goals()
+
+
+func _update_onboarding_goals(c: Dictionary) -> void:
+	# Replace unsupported goals in older in-progress saves, keeping earned rewards.
+	var goals: Array = c["goals"]
+	for index in goals.size():
+		if goals[index] not in BUG_FIX_GOALS or goals[index] in c["goals_done"]:
+			continue
+		for replacement in ONBOARDING_GOALS:
+			if replacement not in goals:
+				goals[index] = replacement
+				break
 
 
 func _today_kinds() -> Array:
@@ -157,6 +173,8 @@ func _today_kinds() -> Array:
 
 
 func _pick_goals() -> Array:
+	if Game.day() == 1:
+		return ONBOARDING_GOALS.duplicate()
 	var kinds := _today_kinds()
 	var pool: Array = GOALS.keys().filter(func(id: String) -> bool: return GOALS[id]["kind"] in kinds)
 	var rng := RandomNumberGenerator.new()

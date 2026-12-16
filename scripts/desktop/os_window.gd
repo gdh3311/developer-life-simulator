@@ -81,7 +81,8 @@ func setup(id: String, title: String, accent: Color, icon_name: String, content:
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var centered_mark := CenterContainer.new()
 	centered_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	centered_mark.add_child(Icon.make(icon_name, UITheme.INK, 21 if icon_name == "relay" else 17))
+	var glyph := "relay_glyph" if icon_name == "relay" else icon_name
+	centered_mark.add_child(Icon.make(glyph, UITheme.INK, 17))
 	mark.add_child(centered_mark)
 	row.add_child(mark)
 

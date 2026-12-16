@@ -38,7 +38,9 @@ func begin() -> void:
 	await wait(1.0)
 	if not is_current():
 		return
-	say("mina", t("급해요! 방금 배포된 버전에서 이름이 다시 'undefined Choi'로 나와요. #005로 올렸어요.", "Urgent! The build that just shipped shows 'undefined Choi' again. Filed as #005."))
+	say("mina", t("아침에 고친 그 화면에 'undefined Choi'가 다시 보여요. 방금 나온 닉네임 기능과 관련이 있을까요? 프로필 검수에서 #005로 그 버전을 열 수 있어요.",
+		"The screen we fixed this morning says 'undefined Choi' again. Could it be related to the nickname update that just shipped? Select #005 in Profile QA to open that version."),
+		{"link": {"app": "browser", "target": "portal/profile", "label": t("회귀가 발생한 프로필 열기", "Open the regressed profile")}})
 	await wait(2.5)
 	if not is_current():
 		return

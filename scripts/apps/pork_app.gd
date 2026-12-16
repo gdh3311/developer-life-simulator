@@ -9,6 +9,8 @@ var ACCENT: Color:
 var desktop: Control
 var _branches: OptionButton
 var _branch_name: LineEdit
+var _delete_branch: Button
+var _confirm_delete: ConfirmationDialog
 var _message: LineEdit
 var _tabs: TabContainer
 var _changes: ItemList
@@ -40,7 +42,11 @@ func _ready() -> void:
 	_branches.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_branches.fit_to_longest_item = false
 	_operation_bar.add_child(_branches)
+	_branches.item_selected.connect(func(_index: int) -> void: _update_actions())
 	_add_action(_operation_bar, Game.L("전환", "Switch"), _switch_branch)
+	_delete_branch = _add_action(_operation_bar, Game.L("브랜치 삭제", "Delete branch"), _ask_delete_branch)
+	_delete_branch.tooltip_text = Game.L("현재 브랜치 이외의 병합된 로컬 브랜치만 삭제합니다.",
+		"Delete a merged local branch other than the current branch.")
 	_branch_name = LineEdit.new()
 	_branch_name.placeholder_text = "docs/fix-typo"
 	_branch_name.custom_minimum_size.x = 136
@@ -271,13 +277,51 @@ func _update_actions() -> void:
 	for child in _operation_bar.get_children():
 		if child is BaseButton and child != _operation_bar.get_child(-1):
 			child.disabled = unavailable
+	_delete_branch.disabled = unavailable or not _can_delete_branch(_selected_branch())
+
+
+func _selected_branch() -> String:
+	return String(_branches.get_selected_metadata()) if _branches.selected >= 0 else ""
+
+
+func _can_delete_branch(branch: String) -> bool:
+	return branch != "" and branch != "main" and branch != Workspace.branch
+
+
+func _ask_delete_branch() -> void:
+	var branch := _selected_branch()
+	if not _can_delete_branch(branch) or is_instance_valid(_confirm_delete):
+		return
+	_confirm_delete = ConfirmationDialog.new()
+	_confirm_delete.title = Game.L("로컬 브랜치 삭제", "Delete local branch")
+	_confirm_delete.dialog_text = Game.L("이 PC에서 %s 브랜치를 삭제할까요? 원격 브랜치와 PR은 계속 볼 수 있습니다.",
+		"Delete %s from this PC? The remote branch and its PR will still be available.") % branch
+	_confirm_delete.ok_button_text = Game.L("삭제", "Delete")
+	_confirm_delete.cancel_button_text = Game.L("취소", "Cancel")
+	_confirm_delete.confirmed.connect(func() -> void:
+		_confirm_delete.queue_free()
+		if _can_delete_branch(branch):
+			await _remove_merged_branch(branch))
+	_confirm_delete.canceled.connect(_confirm_delete.queue_free)
+	add_child(_confirm_delete)
+	_confirm_delete.popup_centered()
+
+
+func _remove_merged_branch(branch: String) -> void:
+	if _working or _reading:
+		return
+	var ancestry := await Workspace._working_git(["merge-base", "--is-ancestor", branch, "refs/heads/main"])
+	if ancestry["code"] != 0:
+		_status.text = Game.L("로컬 main에 병합된 브랜치만 삭제할 수 있어요. 병합 후 main을 Pull해 주세요.",
+			"Only branches merged into local main can be deleted. Pull main after the merge.")
+		_status.tooltip_text = _status.text
+	elif _can_delete_branch(branch):
+		await _execute(["branch", "-d", "--", branch])
 
 
 func _switch_branch() -> void:
-	if _branches.selected < 0:
-		return
-	var selected: String = _branches.get_selected_metadata()
-	if selected != Workspace.branch:
+	var selected := _selected_branch()
+	if selected != "" and selected != Workspace.branch:
 		await _execute(["switch", selected])
 
 

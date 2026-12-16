@@ -79,12 +79,16 @@ const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")
 const Events := preload("res://scripts/story/events.gd")
 const Career := preload("res://scripts/story/career.gd")
+const MissionStats := preload("res://scripts/story/mission_stats.gd")
 const Tickets := preload("res://scripts/story/tickets.gd")
 const Evidence := preload("res://scripts/story/evidence.gd")
 const NpcPrs := preload("res://scripts/services/npc_pr.gd")
 const Delegation := preload("res://scripts/story/delegation.gd")
 const Chapters := preload("res://scripts/story/chapters.gd")
 const AuroraMission := preload("res://scripts/story/missions/c06_aurora.gd")
+const MosaicMission := preload("res://scripts/story/missions/c10_mosaic.gd")
+const CutoverMission := preload("res://scripts/story/missions/c11_cutover.gd")
+const FIRST_DAY_PATH := "res://scripts/story/missions/c12_first_day.gd"
 
 var _missions: Array = []
 var active: RefCounted = null
@@ -121,6 +125,21 @@ func _build() -> void:
 		var m := AuroraMission.new(step)
 		m.story = self
 		_missions.append(m)
+	for step in range(1, 9):
+		var m := MosaicMission.new(step)
+		m.story = self
+		_missions.append(m)
+	for step in range(1, 9):
+		var m := CutoverMission.new(step)
+		m.story = self
+		_missions.append(m)
+	# Chapter 12 is optional until its mission script exists.
+	if ResourceLoader.exists(FIRST_DAY_PATH):
+		var FirstDay: Script = load(FIRST_DAY_PATH)
+		for step in range(1, 7):
+			var m: RefCounted = FirstDay.new(step)
+			m.story = self
+			_missions.append(m)
 	side = SideEvents.new()
 	arcs = Arcs.new()
 	events = Events.new()
@@ -179,6 +198,7 @@ func resume() -> void:
 	for m in _missions:
 		if status(m.id) == "active":
 			active = m
+			MissionStats.begin(m.id, true)
 			if not m.data().get("_intro_complete", false) and not m.is_done("merged"):
 				await _introduce(m)
 			if active != m or status(m.id) != "active":
@@ -222,6 +242,7 @@ func _start_next() -> void:
 func _start(m: RefCounted) -> void:
 	Game.state["story"][m.id] = {"status": "active", "obj": {}, "data": {}}
 	active = m
+	MissionStats.begin(m.id)
 	if m.issue != "":
 		Game.set_issue(m.issue, "progress")
 	objectives_changed.emit()
@@ -242,6 +263,7 @@ func _introduce(m: RefCounted) -> void:
 func finish_mission(m: RefCounted) -> void:
 	if status(m.id) != "active":
 		return
+	MissionStats.finish(m.id)
 	Game.state["story"][m.id]["status"] = "done"
 	if m.issue != "":
 		Game.set_issue(m.issue, "done")
@@ -255,6 +277,8 @@ func finish_mission(m: RefCounted) -> void:
 
 
 func _on_event(kind: String, data: Dictionary) -> void:
+	if kind == "tests" and active != null and status(active.id) == "active":
+		MissionStats.local_result(active.id, data)
 	if kind == "git_committed":
 		Game.inc_stat("commits")
 		if data["branch"] == "main":

@@ -157,6 +157,12 @@ func _play() -> void:
 	check(Transfer.passed(Transfer.rehearsal()), "no orders lost in either direction")
 	if not await wait_for(func() -> bool: return active("c06_06"), "partner requests a pilot date"):
 		return
+	_desktop.open_resource("chat", "dm:raon")
+	var chat = _desktop._find_method(_desktop._open["chat"], "open_channel")
+	chat.open_channel("general")
+	chat.open_channel("dm:raon")
+	check(chat._channel == "dm:raon" and chat._channels().any(func(channel: Array) -> bool: return channel[0] == "dm:raon"),
+		"the late-chapter Raon DM can be reopened from the channel list")
 	var pilot := "monday" if _moved else "friday"
 	reply("c06_handover", pilot)
 	if not await wait_for(func() -> bool: return Game.state["day_done"], "Chapter 6 finishes"):

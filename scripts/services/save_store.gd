@@ -18,7 +18,7 @@ static func _read_one(path: String, defaults: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "invalid_version"}
 	if version > VERSION:
 		return {"ok": false, "error": "newer_version"}
-	if not raw.has("day") or not raw.has("story"):
+	if not raw.has("day") or typeof(raw.get("story")) != TYPE_DICTIONARY or raw.get("repo_lang", "ko") not in ["ko", "en"]:
 		return {"ok": false, "error": "invalid_state"}
 	for key in defaults:
 		if raw.has(key) and typeof(defaults[key]) in [TYPE_DICTIONARY, TYPE_ARRAY, TYPE_STRING, TYPE_BOOL] and typeof(raw[key]) != typeof(defaults[key]):
@@ -41,6 +41,9 @@ static func _read_one(path: String, defaults: Dictionary) -> Dictionary:
 	var data := _merge_defaults(defaults, raw)
 	if typeof(data["codehub"]["prs"]) != TYPE_ARRAY:
 		return {"ok": false, "error": "invalid_prs"}
+	for pr in data["codehub"]["prs"]:
+		if typeof(pr) != TYPE_DICTIONARY:
+			return {"ok": false, "error": "invalid_prs"}
 	if not _valid_lab(data["request_lab"]):
 		return {"ok": false, "error": "invalid_request_lab"}
 	data["save_version"] = VERSION
@@ -101,8 +104,31 @@ static func read(path: String, defaults: Dictionary) -> Dictionary:
 	return {"ok": false, "error": primary["error"], "backup_error": backup["error"]}
 
 
-static func write(path: String, state: Dictionary, defaults: Dictionary) -> bool:
+static func _archive(path: String, suffix: String) -> bool:
+	var retained := path + suffix
+	var index := 0
+	while FileAccess.file_exists(retained) or DirAccess.dir_exists_absolute(retained):
+		index += 1
+		retained = path + suffix + str(index)
+	return DirAccess.rename_absolute(path, retained) == OK
+
+
+## Explicit rollback leaves the backup untouched and retains the displaced primary.
+static func restore(path: String, defaults: Dictionary) -> bool:
+	var backup := _read_one(path + ".bak", defaults)
+	if not backup["ok"] or _read_one(path, defaults)["error"] == "newer_version":
+		return false
+	return write(path, backup["data"], defaults, true)
+
+
+static func write(path: String, state: Dictionary, defaults: Dictionary, restoring := false) -> bool:
+	var previous := _read_one(path, defaults)
+	var backup := _read_one(path + ".bak", defaults)
+	if previous["error"] == "newer_version" or backup["error"] == "newer_version":
+		return false
 	var temporary := path + ".tmp"
+	if FileAccess.file_exists(temporary) and not _archive(temporary, ".old"):
+		return false
 	var candidate := state.duplicate(true)
 	candidate["save_version"] = VERSION
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
@@ -115,15 +141,14 @@ static func write(path: String, state: Dictionary, defaults: Dictionary) -> bool
 	if error != OK or not _read_one(temporary, defaults)["ok"]:
 		return false
 	if FileAccess.file_exists(path):
-		var previous := _read_one(path, defaults)
-		if previous["error"] == "newer_version":
-			return false
-		# Do not replace a valid backup with a corrupt primary after recovery.
-		var retained := path + (".bak" if previous["ok"] else ".corrupt")
-		if FileAccess.file_exists(retained) and DirAccess.remove_absolute(retained) != OK:
-			return false
-		if DirAccess.rename_absolute(path, retained) != OK:
-			return false
+		if restoring or not previous["ok"]:
+			if not _archive(path, ".previous" if previous["ok"] else ".corrupt"):
+				return false
+		else:
+			if backup["error"] != "missing" and not backup["ok"] and not _archive(path + ".bak", ".corrupt"):
+				return false
+			if DirAccess.rename_absolute(path, path + ".bak") != OK:
+				return false
 	if DirAccess.rename_absolute(temporary, path) != OK:
 		return false  # read() can still recover the retained backup after an interruption.
 	return true

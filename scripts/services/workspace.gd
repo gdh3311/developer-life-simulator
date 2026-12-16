@@ -2,7 +2,7 @@ extends Node
 ## The virtual company's workspace: dedicated Git config and repositories.
 ## Node process execution still needs OS-level isolation before distribution.
 ##
-## Everything lives under user://sandbox and the player only ever sees virtual paths:
+## Each slot has a separate sandbox. Slot 1 keeps the original paths:
 ##   sandbox/home/newhire/commerce-api     ->  ~/commerce-api                  (player working copy)
 ##   sandbox/remote/commerce-api.git        ->  nexora.dev:commerce/commerce-api.git  (origin)
 ##   sandbox/bot/commerce-api               ->  (hidden) teammates' clone used for their commits/merges
@@ -66,10 +66,31 @@ var _player_git_busy := false
 var _player_tests_running := 0
 var active_jobs := 0
 var restore_changed := false
+const Slots := preload("res://scripts/services/save_slots.gd")
+var slot := 1
+var slot_locked := false
+var _preparing := false
 
 
 func _ready() -> void:
-	root = ProjectSettings.globalize_path("user://sandbox")
+	_set_paths(1)
+
+
+func busy() -> bool:
+	return _preparing or active_jobs > 0 or _bot_busy or _ci_busy or _player_git_busy or _player_tests_running > 0
+
+
+func select_slot(number: int) -> bool:
+	if slot_locked or is_ready or busy() or not Slots.valid(number):
+		return false
+	_set_paths(number)
+	slot_locked = true
+	return true
+
+
+func _set_paths(number: int) -> void:
+	slot = number
+	root = ProjectSettings.globalize_path(Slots.directory(slot))
 	home = root.path_join("home/newhire")
 	repo = home.path_join("commerce-api")
 	origin = root.path_join("remote/commerce-api.git")
@@ -126,8 +147,14 @@ func exists() -> bool:
 
 ## Creates the company repositories on first run. Returns { ok, message }.
 func prepare() -> Dictionary:
+	if _preparing:
+		return {"ok": false, "message": "Workspace busy / 준비 중"}
+	slot_locked = true
+	_preparing = true
 	var t := Thread.new()
-	t.start(_prepare_sync)
+	if t.start(_prepare_sync) != OK:
+		_preparing = false
+		return {"ok": false, "message": "Cannot start setup / 준비 실패"}
 	while t.is_alive():
 		await get_tree().process_frame
 	var result: Dictionary = t.wait_to_finish()
@@ -137,11 +164,13 @@ func prepare() -> Dictionary:
 		branch = _snap["branch"]
 		var saved: Dictionary = Game.state.get("workspace_checkpoint", {})
 		restore_changed = not saved.is_empty() and (saved.get("head", "") != _snap["head"] or saved.get("branch", "") != branch or saved.get("remote_main", "") != _snap["remote"].get("main", ""))
+	_preparing = false
 	return result
 
 
 func _prepare_sync() -> Dictionary:
-	_write_gitconfig()
+	if not _write_gitconfig():
+		return {"ok": false, "message": "Cannot write Git settings / Git 설정 저장 실패"}
 	if OS.execute("git", ["--version"]) != 0:
 		return {"ok": false, "message": "git engine not found / git 엔진을 찾을 수 없습니다."}
 	if exists():
@@ -169,6 +198,8 @@ func _prepare_sync() -> Dictionary:
 	OS.execute("git", ["-C", origin, "config", "receive.advertisePushOptions", "true"])
 	var hooks := origin.path_join("hooks")
 	var f := FileAccess.open(hooks.path_join("pre-receive"), FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "message": "Cannot create hook / 훅 생성 실패"}
 	f.store_string(PROTECT_MAIN_HOOK)
 	f.close()
 	OS.execute("git", ["-C", origin, "config", "core.hooksPath", hooks])
@@ -179,13 +210,16 @@ func _prepare_sync() -> Dictionary:
 	if OS.execute("git", ["-C", home, "clone", V_ORIGIN, "commerce-api"]) != 0:
 		return {"ok": false, "message": "clone failed"}
 	DirAccess.make_dir_recursive_absolute(ci.get_base_dir())
-	OS.execute("git", ["-C", ci.get_base_dir(), "clone", V_ORIGIN, "commerce-api"])
+	if OS.execute("git", ["-C", ci.get_base_dir(), "clone", V_ORIGIN, "commerce-api"]) != 0:
+		return {"ok": false, "message": "CI clone failed / CI 복제 실패"}
 	return {"ok": true, "message": "workspace created"}
 
 
-func _write_gitconfig() -> void:
+func _write_gitconfig() -> bool:
 	DirAccess.make_dir_recursive_absolute(root)
 	var f := FileAccess.open(gitconfig, FileAccess.WRITE)
+	if f == null:
+		return false
 	f.store_string("""[init]
 	defaultBranch = main
 [core]
@@ -217,10 +251,14 @@ func _write_gitconfig() -> void:
 [safe]
 	directory = *
 """ % [origin, V_ORIGIN])
+	f.flush()
+	var ok := f.get_error() == OK
 	f.close()
+	return ok
 
 
 const PEOPLE := {
+	"bom": ["Bom Lee", "bom@commerce.test"],
 	"daniel": ["Daniel Park", "daniel@nexora.dev"],
 	"sophie": ["Sophie Lee", "sophie@nexora.dev"],
 	"mina": ["Mina Choi", "mina@nexora.dev"],
@@ -254,22 +292,20 @@ func _copy_dir(from: String, to: String) -> void:
 		_copy_dir(from.path_join(dir), to.path_join(dir))
 
 
-## Deletes the whole sandbox (new game).
-func wipe() -> void:
-	_remove_dir(root)
+## Rename the entire slot in one operation. Never partially delete a checkout.
+func wipe() -> bool:
+	if busy() or root != ProjectSettings.globalize_path(Slots.directory(slot)):
+		return false
+	if DirAccess.dir_exists_absolute(root):
+		var archive := root + ".archive-%d" % int(Time.get_unix_time_from_system())
+		if DirAccess.dir_exists_absolute(archive) or DirAccess.rename_absolute(root, archive) != OK:
+			return false
 	is_ready = false
-
-
-func _remove_dir(path: String) -> void:
-	if not DirAccess.dir_exists_absolute(path):
-		return
-	for f in DirAccess.get_files_at(path):
-		var p := path.path_join(f)
-		FileAccess.set_read_only_attribute(p, false)
-		DirAccess.remove_absolute(p)
-	for d in DirAccess.get_directories_at(path):
-		_remove_dir(path.path_join(d))
-	DirAccess.remove_absolute(path)
+	_snap.clear()
+	_seen_commits.clear()
+	branch = "main"
+	restore_changed = false
+	return true
 
 
 # --- Processes ----------------------------------------------------------------

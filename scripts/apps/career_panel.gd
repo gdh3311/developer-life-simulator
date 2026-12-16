@@ -7,7 +7,7 @@ const UITheme := preload("res://scripts/ui/ui_theme.gd")
 ## Skills with level, progress and perks; today's goals; trophy shelf.
 static func dashboard() -> Control:
 	var career = Story.career
-	var box := UITheme.panel(UITheme.BG2, 12, 16, Color(0, 0, 0, 0))
+	var box := UITheme.card_info(16, 12)
 	var v := UITheme.vbox(12)
 	box.add_child(v)
 	var head := UITheme.hbox(8)
@@ -37,10 +37,10 @@ static func dashboard() -> Control:
 		var name := UITheme.label(Game.tx(info["name"]), 12, UITheme.TEXT)
 		name.custom_minimum_size.x = 64
 		row.add_child(name)
-		row.add_child(UITheme.label("Lv %d" % career.level(id), 12, col))
+		row.add_child(UITheme.bold("Lv %d" % career.level(id), 12, UITheme.tint(col)))
 		var p: Array = career.progress(id)
-		row.add_child(UITheme.bar(100.0 if p[1] == 0 else 100.0 * p[0] / p[1], col, 150))
-		row.add_child(UITheme.label("MAX" if p[1] == 0 else "%d/%d" % [p[0], p[1]], 10, UITheme.MUTED))
+		row.add_child(UITheme.bar(100.0 if p[1] == 0 else 100.0 * p[0] / p[1], col, 155, 8))
+		row.add_child(UITheme.label("MAX" if p[1] == 0 else "%d/%d" % [p[0], p[1]], 10, UITheme.MUTED, true))
 		skills.add_child(row)
 	var perks := UITheme.vbox(3)
 	perks.add_child(UITheme.label(Game.L("특성", "Perks"), 11, UITheme.MUTED))

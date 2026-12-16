@@ -11,10 +11,19 @@ const DATA := {
 	7: {"title": {"ko": "누군가의 첫 PR", "en": "Someone's first PR"}, "period": {"ko": "열여섯 번째 달", "en": "Month sixteen"}, "first_day": 19, "last_day": 21, "planned": 8, "complete": true},
 	8: {"title": {"ko": "초록색으로 가득한 대시보드", "en": "A dashboard full of green"}, "period": {"ko": "열여덟 번째 달", "en": "Month eighteen"}, "first_day": 22, "last_day": 24, "planned": 8, "complete": true},
 	9: {"title": {"ko": "이름이 바뀐 팀", "en": "The team with a new name"}, "period": {"ko": "스물다섯 번째 달", "en": "Month twenty-five"}, "first_day": 25, "last_day": 27, "planned": 8, "complete": true},
+	10: {"title": {"ko": "두 회사가 쓰는 기록", "en": "A record shared by two companies"}, "period": {"ko": "서른한 번째 달", "en": "Month thirty-one"}, "first_day": 28, "last_day": 30, "planned": 8, "complete": true},
+	11: {"title": {"ko": "금요일 전환", "en": "The Friday cutover"}, "period": {"ko": "서른일곱 번째 달", "en": "Month thirty-seven"}, "first_day": 31, "last_day": 33, "planned": 8, "complete": true},
+	12: {"title": {"ko": "다음 사람의 첫날", "en": "The next person's first day"}, "period": {"ko": "마흔세 번째 달", "en": "Month forty-three"}, "first_day": 34, "last_day": 35, "planned": 6, "complete": true},
 }
 
 
 static func for_day(day: int) -> int:
+	if day >= 34:
+		return 12
+	if day >= 31:
+		return 11
+	if day >= 28:
+		return 10
 	if day >= 25:
 		return 9
 	if day >= 22:

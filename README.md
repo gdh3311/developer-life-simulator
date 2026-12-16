@@ -119,24 +119,52 @@
 
 Relay의 **transfer.aurora.test**에서는 이관 계약, 주문 표본, 리허설 결과와 합의한 일정을 볼 수 있습니다. 진행 중인 리허설도 저장됩니다.
 
+## Chapter 7~9 · 후배의 첫 PR부터 팀 개편까지
+
+19~21일 차에는 후배의 PR을 검토하고 업무를 나눕니다. 22~24일 차에는 자동화가 놓친 문제를 조사하고 팀의 도구 사용 정책을 정합니다. 25~27일 차에는 소유권 보드에서 조직 개편으로 생긴 공백을 찾고, 담당 업무와 소속 회사를 다시 결정합니다.
+
+## Chapter 10 · 두 회사가 쓰는 기록 (28~30일 차, 8개 업무)
+
+챕터 9 결과 화면에서 **챕터 10 시작하기**를 선택합니다. 모자이크 마켓 공동 프로젝트에서 NEXORA는 기존 기록과 판매자 안내를, Brightloop는 데이터를 받는 플랫폼을 담당합니다.
+
+| 일차 | 업무 | 플레이 |
+|---|---|---|
+| 28 | MOS-101~103 | Docs에서 양사 조건 합의, DevIDE에서 통화별 금액 변환과 이벤트 재생 코드 수정, 발생 시각과 수신 시각 비교 |
+| 29 | MOS-104~106 | 교환 데이터와 보관 기간 제한, Docs에서 부분 이관 후 환불을 반영하는 원복 훈련, 교대표 합의 |
+| 30 | MOS-107~108 | 옛 동료와 확인한 예외 절차를 공동 문서에 기록하고 위험별 담당자·판정 기준·확인 시점을 정해 양사 서명 |
+
+금액·재생·데이터 교환 업무는 각각 로컬 테스트와 PR, 추가 CI, 동료 검토를 거칩니다. 서명 결과와 추가 확인이 필요한 항목은 저장되며, 현재 플레이 범위는 30일 차까지입니다.
+
 ## 실행
 필요한 것: [Godot 4.7](https://godotengine.org/download), Git, Node.js 22.6 이상 (출시 버전에서는 게임에 포함할 예정)
 
 1. Godot 프로젝트 매니저에서 `project.godot`를 가져온다(Import).
-2. F5로 실행 → 언어와 이름을 고르고 입사.
+2. F5로 실행한 뒤 저장 슬롯을 선택합니다. 빈 슬롯에서 새 게임을 시작할 때 언어와 이름을 고릅니다.
 
-조작
+### 저장 슬롯과 복구
+
+게임을 시작할 때 슬롯 3개 중 하나를 선택합니다. 기존 저장은 1번 슬롯에서 그대로 이어집니다. 다른 슬롯을 선택하려면 게임을 다시 실행하세요.
+
+- **이어하기**는 선택한 슬롯의 진행 기록과 Git 작업 폴더를 엽니다.
+- **백업 복구**는 확인 후 이전 자동 저장 시점의 진행 기록과 편집 초안을 불러옵니다. 현재 저장 파일은 별도로 보관하며, Git 파일과 커밋은 현재 상태를 유지합니다. 복구 뒤 진행 중인 PR과 CI 상태를 확인하세요.
+- **보관 후 새 게임**은 선택한 슬롯 폴더 전체를 별도로 보관합니다. 이 보관본은 수동으로만 복구할 수 있습니다.
+
+### 조작
 - **F2** 또는 업무용 컴퓨터 상단의 시점 전환으로 책상 보기와 가까이 보기를 전환 · 창 제목 표시줄 드래그/더블클릭 · `–` 최소화
 - **Dashboard → 내 책상 → 배치 미리보기** 또는 **Shoply → 내 책상 배치**에서 장비와 소품을 바꿀 수 있습니다.
 - **Ctrl+1~0** 독 앱 열기 · **Ctrl+W** 창 닫기 · **Ctrl+M** 최소화 · 독 아이콘을 다시 누르면 최소화/복원
-- Terminal: **Tab** 자동 완성(명령·git 하위 명령·브랜치·경로), ↑/↓ 기록, **Ctrl+L** 지우기, **Ctrl+C** 입력 취소
-- DevIDE: **Ctrl+S** 저장, **Ctrl+F** 찾기
+- **Terminal**에서 **Tab**으로 명령·브랜치·경로를 자동 완성하고 **↑/↓**로 기록을 탐색합니다. **Ctrl+L**로 화면을 지우고 **Ctrl+C**로 입력을 취소합니다.
+- **Ctrl+R**로 명령 기록을 검색합니다. 다시 누르면 더 오래된 결과로 이동합니다. **Enter**는 명령을 입력란에 불러오며, 한 번 더 눌러야 실행됩니다. **Esc**는 검색 전 입력과 커서 위치를 복원합니다.
+- **DevIDE** 편집기에서 **Ctrl+P** 또는 **빠른 열기**로 파일명이나 경로를 검색합니다. **↑/↓**로 선택해 **Enter**를 누르거나 결과를 클릭하면 열립니다. **Esc**로 취소합니다. **●**는 미저장 초안입니다. 파일 안에서 찾기는 **Ctrl+F**, 저장은 **Ctrl+S**입니다.
+- **Ctrl+Tab**과 **Ctrl+Shift+Tab**으로 다음·이전 탭으로 이동하고 **Ctrl+F4**로 현재 탭을 닫습니다. **Ctrl+W**는 DevIDE 창 전체를 닫습니다. 탭을 닫아도 초안은 유지되며, 같은 브랜치에서 파일을 다시 열면 복원됩니다. 탭과 커서 위치는 편집기 세션 동안만 유지되고 파일 전환 시 실행 취소 기록은 초기화됩니다.
+- **TaskBoard → 업무 보드**에서 이슈 ID·제목·유형·담당자로 검색하고 **내 업무만**으로 결과를 좁힙니다. **초기화**를 누르면 검색어와 필터가 함께 해제됩니다.
+- **Dashboard → 업무 통계**에서 진행 중인 업무와 완료한 업무의 게임 내 소요 시간, 로컬 테스트·CI 실패 횟수, 스킬별 XP 증가량을 확인합니다. 한 번의 실행에서 여러 검사가 실패해도 한 번으로 셉니다. 통계 도입 전에 끝낸 업무는 합계에서 제외하며, 이어서 시작한 업무는 기록 시작 시점부터 계산합니다.
 - **AICode**에서 저장소 조사, 파일 조사, 로컬 테스트, 변경 검토와 업무별 초안 사용 · 막히면 **힌트**
 - 딴짓 단속 이벤트는 Dashboard에서 끌 수 있음
 
 ## 샌드박스
 게임 속 Git과 테스트는 실제 엔진으로 실행하며, 저장소와 Git 설정을 전용 폴더에 분리한다. **플레이어 Node 코드의 OS 수준 격리는 아직 미구현이다.**
-- 위치: `%APPDATA%/Godot/app_userdata/Developer Life Simulator/sandbox/`
+- `%APPDATA%/Godot/app_userdata/Developer Life Simulator/` 아래에 슬롯 순서대로 `sandbox/`, `sandbox-2/`, `sandbox-3/` 폴더를 사용합니다.
 - 호스트 git 설정 무시(`GIT_CONFIG_NOSYSTEM`, 전용 `GIT_CONFIG_GLOBAL`, `GIT_CEILING_DIRECTORIES`), 화면에는 가상 경로만 표시
 - 터미널은 허용된 git 명령·옵션만 실행하고 저장소 밖 경로는 거부. 원격 main은 hook으로 보호
 - 처음부터: Dashboard → **처음부터 다시 시작**
@@ -155,7 +183,7 @@ scripts/autoload/game.gd        언어, 시간, 관계, 채팅, 돈, 컨디션, 
 scripts/story/story.gd          미션 진행, 이벤트 라우팅                              (autoload: Story)
 scripts/story/side_events.gd    점심·커피챗·질문·체크인·잡 오퍼
 scripts/story/chapters.gd       실행 일차와 챕터·서사 날짜·구현 범위
-scripts/story/missions/         d1_01 ~ d4_10, c02_01 ~ c02_03 미션
+scripts/story/missions/         챕터 1~10 업무
 scripts/autoload/sfx.gd         오디오 디렉터: 절차적 합성, 생성형 음악·분위기 전환, 효과음  (autoload: Sfx)
 content/commerce-api/{ko,en}/   회사 저장소 템플릿과 미션 파일 (tools/gen_content.py로 생성)
 content/ci/{ko,en}/             미션별 숨겨진 [CI] 검증 테스트
@@ -165,11 +193,11 @@ content/ci/{ko,en}/             미션별 숨겨진 [CI] 검증 테스트
 
 진행 결과: [챕터 1 자동 검증과 저장 복구 기록](docs/QA_CHAPTER_01.md) · [챕터 2 구현과 검증](docs/QA_CHAPTER_02.md).
 
-실행 순서와 완료 기준: [개발 실행 계획](docs/DEVELOPMENT_PLAN.md). 챕터 2 전체 8개 업무를 구현했습니다. 다음은 챕터 2 플레이테스트와 외부 테스트 빌드 준비입니다.
+[개발 실행 계획](docs/DEVELOPMENT_PLAN.md)과 [챕터 6~12 제작 로드맵](docs/ROADMAP_CH06_12.md)에서 단계별 구현 범위와 검증 방법을 확인할 수 있습니다.
 
 게임성: [플레이 흐름과 후속 설계](docs/GAMEPLAY.md). 조사 노트와 실패 감점 조정은 구현되어 있으며, 업무 전략·성장 도구·난이도 프로필은 후속 계획입니다.
 
-장편 본편 기획: [전체 시나리오](docs/SCENARIO.md) · [96개 업무와 48개 선택 사건](docs/SCENARIO_MISSIONS.md) · [인물·분기·엔딩](docs/SCENARIO_CHARACTERS.md) · [챕터 2 대본](docs/SCENARIO_CHAPTER_02.md) · [챕터 3 대본](docs/SCENARIO_CHAPTER_03.md) · [챕터 4 대본](docs/SCENARIO_CHAPTER_04.md) · [챕터 5 대본](docs/SCENARIO_CHAPTER_05.md) · [제작 기준](docs/SCENARIO_PRODUCTION.md) · [멀티 스토리라인·이벤트 설계](docs/STORYLINES.md). 현재 빌드에서는 위의 1~6장과 스토리라인 2개를 플레이할 수 있습니다.
+장편 본편 기획: [전체 시나리오](docs/SCENARIO.md) · [96개 업무와 48개 선택 사건](docs/SCENARIO_MISSIONS.md) · [인물·분기·엔딩](docs/SCENARIO_CHARACTERS.md) · [챕터 2 대본](docs/SCENARIO_CHAPTER_02.md) · [챕터 3 대본](docs/SCENARIO_CHAPTER_03.md) · [챕터 4 대본](docs/SCENARIO_CHAPTER_04.md) · [챕터 5 대본](docs/SCENARIO_CHAPTER_05.md) · [제작 기준](docs/SCENARIO_PRODUCTION.md) · [멀티 스토리라인·이벤트 설계](docs/STORYLINES.md). 현재 빌드에서는 1~10장을 플레이할 수 있습니다.
 
 1. ~~기술 검증~~ ✅  2. ~~Vertical Slice~~ ✅  3. ~~Chapter 1 확장 (인턴 4일, 튜토리얼, 한/영)~~ ✅
-4. ~~Chapter 2~6, 스토리라인과 이벤트 카드 엔진~~  5. 이후 챕터, Node·Git 런타임 번들, 플레이어 코드 OS 수준 격리
+4. ~~Chapter 2~10, 스토리라인과 이벤트 카드 엔진~~  5. 챕터 11~12, Node·Git 런타임 번들, 플레이어 코드 OS 수준 격리

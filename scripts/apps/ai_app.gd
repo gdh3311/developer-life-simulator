@@ -4,6 +4,7 @@ extends VBoxContainer
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Icon := preload("res://scripts/ui/icon.gd")
 const Draft := preload("res://scripts/services/agent_draft.gd")
+const EditorDrafts := preload("res://scripts/services/editor_drafts.gd")
 const Reports := preload("res://scripts/services/agent_report.gd")
 var ACCENT: Color:
 	get:
@@ -209,6 +210,9 @@ func _render_actions() -> void:
 		"Refills on the next workday. You can work directly in DevIDE and Terminal.")
 	if remaining < COST_HINT:
 		_scope.text += Game.L("  ·  다음 근무일에 충전", "  ·  Refills next workday")
+		if desktop != null:
+			_button(_actions, Game.L("DevIDE에서 계속", "Continue in DevIDE"), desktop.open_resource.bind("ide", ""))
+			_button(_actions, Game.L("Terminal 열기", "Open Terminal"), desktop.open_resource.bind("terminal", ""))
 	_files.disabled = not _can_run() or _selected_file() == ""
 	_read_file.disabled = _files.disabled or not _can_afford(COST_FILE)
 	_paid_action(Game.L("저장소 조사", "Inspect repository"), COST_REPOSITORY, _on_repository)
@@ -425,11 +429,12 @@ func _apply_problem(job: Dictionary, reverse := false) -> String:
 	var conflicts := Draft.divergent_files(changes)
 	if not conflicts.is_empty():
 		return Game.L("파일 버전이 초안과 다릅니다. 현재 내용을 검토하세요. ", "File versions differ from the draft. Review the current contents. ") + ", ".join(conflicts)
+	var ide: Node
 	if desktop != null and desktop._open.has("ide"):
-		var ide = desktop._find_method(desktop._open["ide"], "has_unsaved_changes")
-		for path in changes:
-			if ide != null and ide.has_unsaved_changes(path):
-				return Game.L("DevIDE에서 이 파일을 먼저 저장하거나 변경을 취소하세요. ", "Save or discard the edit in DevIDE first. ") + path
+		ide = desktop._find_method(desktop._open["ide"], "has_unsaved_changes")
+	for path in changes:
+		if (ide != null and ide.has_unsaved_changes(path)) or not EditorDrafts.read(path, EditorDrafts.scope(path)).is_empty():
+			return Game.L("DevIDE에 편집 초안이 있습니다. 파일을 먼저 확인해 주세요. ", "An editor draft exists. Check it in DevIDE first. ") + path
 	return ""
 
 

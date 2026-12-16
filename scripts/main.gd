@@ -37,6 +37,8 @@ var _visitor: Control          # a teammate standing beside the desk (event card
 var _visitor_npc := ""
 var _fade: ColorRect
 var _shadow: Control
+var _todo_label: Label
+var _git_label: Label
 
 
 func _ready() -> void:
@@ -80,6 +82,11 @@ func _ready() -> void:
 	_rig.pivot_offset = _screen_center()
 	_apply_view("desk", true)
 	_power_on()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and Workspace.is_ready and Game.has_save():
+		Game._save()
 
 
 func _input(event: InputEvent) -> void:
@@ -169,10 +176,15 @@ func _build_monitor() -> void:
 
 func _build_props() -> void:
 	var frame: Rect2 = _room.monitor_rect
-	_sticky(Vector2(frame.end.x - 10, frame.position.y + 70), "TODO\n- 위키 읽기\n- 첫 PR 올리기!", Color("f2ece2"), 0.07)
-	_sticky(Vector2(frame.position.x - 122, frame.position.y + 420), "git pull\n먼저!!", Color("c5d5c3"), -0.06)
+	# Both sticky notes adhere directly onto the physical monitor bezel (no floating gap, no shelf overlap)
+	_todo_label = _sticky(Vector2(frame.end.x - 12, frame.position.y + 24), "", Color("f2ece2"), 0.055, 118.0)
+	_git_label = _sticky(Vector2(frame.position.x - 98, frame.position.y + 428), "", Color("d4e2d2"), -0.05, 106.0)
+	_refresh_stickies()
+	Story.objectives_changed.connect(_refresh_stickies)
+	Game.state_reset.connect(_refresh_stickies)
+	Game.time_changed.connect(_on_time_changed_stickies)
 
-	# Coffee steam
+	# Coffee steam with a soft procedural puff texture (no square pixels)
 	var steam := CPUParticles2D.new()
 	var position_steam := func() -> void:
 		var mug := DeskItems.equipped("mug")
@@ -183,38 +195,85 @@ func _build_props() -> void:
 	Game.event.connect(func(kind: String, _data: Dictionary) -> void:
 		if kind == "desk_changed":
 			position_steam.call())
-	steam.amount = 14
-	steam.lifetime = 2.6
+	var puff_grad := Gradient.new()
+	puff_grad.set_color(0, Color(1, 1, 1, 0.85))
+	puff_grad.add_point(0.45, Color(1, 1, 1, 0.35))
+	puff_grad.set_color(puff_grad.get_point_count() - 1, Color(1, 1, 1, 0.0))
+	var puff_tex := GradientTexture2D.new()
+	puff_tex.gradient = puff_grad
+	puff_tex.fill = GradientTexture2D.FILL_RADIAL
+	puff_tex.fill_from = Vector2(0.5, 0.5)
+	puff_tex.fill_to = Vector2(1.0, 0.5)
+	puff_tex.width = 32
+	puff_tex.height = 32
+	steam.texture = puff_tex
+	steam.amount = 16
+	steam.lifetime = 2.8
 	steam.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	steam.emission_rect_extents = Vector2(14, 2)
-	steam.direction = Vector2(0, -1)
-	steam.spread = 12
-	steam.gravity = Vector2(0, -8)
-	steam.initial_velocity_min = 14
-	steam.initial_velocity_max = 24
-	steam.scale_amount_min = 5
-	steam.scale_amount_max = 9
+	steam.emission_rect_extents = Vector2(12, 2)
+	steam.direction = Vector2(0.08, -1)
+	steam.spread = 16
+	steam.gravity = Vector2(2, -9)
+	steam.initial_velocity_min = 12
+	steam.initial_velocity_max = 22
+	steam.scale_amount_min = 0.55
+	steam.scale_amount_max = 1.25
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1, 1, 1, 0.0))
-	grad.add_point(0.3, Color(1, 1, 1, 0.12))
+	grad.add_point(0.28, Color(0.98, 0.96, 0.92, 0.22))
 	grad.set_color(grad.get_point_count() - 1, Color(1, 1, 1, 0.0))
 	steam.color_ramp = grad
 	_rig.add_child(steam)
 
 
-func _sticky(pos: Vector2, text: String, color: Color, rot: float) -> void:
+func _on_time_changed_stickies(_d: int, _m: int) -> void:
+	_refresh_stickies()
+
+
+func _refresh_stickies() -> void:
+	if is_instance_valid(_git_label):
+		_git_label.text = Game.L("git pull\n먼저!!", "git pull\nfirst!!")
+	if not is_instance_valid(_todo_label):
+		return
+	var m = Story.active
+	if m == null:
+		_todo_label.text = Game.L("TODO\n- 위키 읽기\n- 첫 PR 올리기!", "TODO\n- Read Wiki\n- Open 1st PR!")
+		return
+	var step: Dictionary = m.current_objective()
+	var head: String = String(m.issue) if String(m.issue) != "" else "TODO"
+	var body: String = Game.tx(step["text"]) if not step.is_empty() else String(m.title_text())
+	if body.length() > 36:
+		body = body.left(35) + "…"
+	_todo_label.text = "%s\n- %s" % [head, body]
+
+
+func _sticky(pos: Vector2, text: String, color: Color, rot: float, width := 120.0) -> Label:
 	var note := PanelContainer.new()
-	# Toon look: palette paper with an ink edge and a soft, tinted (not black) shadow.
-	var sb := UITheme.box(color, 2, Color("23262e").lerp(color, 0.45), 10, 2)
-	sb.shadow_size = 2
-	sb.shadow_color = Color(0.18, 0.21, 0.32, 0.22)
-	sb.shadow_offset = Vector2(3, 4)
+	# Toon look: warm palette paper with subtle adhesive strip and tinted shadow.
+	var sb := UITheme.box(color, 3, Color("23262e").lerp(color, 0.42), 10, 2)
+	sb.content_margin_top = 12
+	sb.shadow_size = 5
+	sb.shadow_color = Color(0.16, 0.19, 0.28, 0.24)
+	sb.shadow_offset = Vector2(3, 5)
 	note.add_theme_stylebox_override("panel", sb)
 	note.position = pos
 	note.rotation = rot
+	note.custom_minimum_size.x = width
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	note.add_child(UITheme.label(text, 13, Color("23262e")))
+	var v := UITheme.vbox(4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Top adhesive band
+	var strip := ColorRect.new()
+	strip.color = color.darkened(0.09)
+	strip.custom_minimum_size = Vector2(width - 24, 4)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(strip)
+	var lbl := UITheme.wrap(text, 12, Color("23262e"))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(lbl)
+	note.add_child(v)
 	_rig.add_child(note)
+	return lbl
 
 
 func _add_vignette() -> void:
@@ -396,14 +455,39 @@ func _make_visitor() -> Control:
 	c.position = Vector2(VIEW.x + 40, 300)
 	c.modulate.a = 0.0
 	c.draw.connect(func() -> void:
-		var base := Game.npc_color(_visitor_npc) if _visitor_npc != "" else Color("5b8cff")
-		var body := base.darkened(0.72)
-		var rim := base.darkened(0.25)
-		c.draw_colored_polygon(PackedVector2Array([Vector2(60, 330), Vector2(300, 330), Vector2(350, 820), Vector2(10, 820)]), body)
-		c.draw_circle(Vector2(180, 330), 120, body)
-		c.draw_circle(Vector2(180, 170), 92, body)
-		c.draw_arc(Vector2(180, 170), 92, -PI * 0.9, -PI * 0.1, 32, rim, 4.0, true)
-		c.draw_arc(Vector2(180, 330), 120, -PI * 0.95, -PI * 0.55, 24, rim, 4.0, true))
+		var base := Game.npc_color(_visitor_npc) if _visitor_npc != "" else Color("e8563a")
+		var jacket := base.darkened(0.62)
+		var shirt := Color("f2ece2").lerp(base, 0.18).darkened(0.28)
+		var hair := Color("23262e")
+		var rim := base.lightened(0.15)
+		# Stylized shoulders & torso
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(44, 390), Vector2(88, 326), Vector2(150, 308), Vector2(210, 308),
+			Vector2(272, 326), Vector2(316, 390), Vector2(342, 820), Vector2(18, 820)]), jacket)
+		# Shirt collar V-neck & lapel accent
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(148, 308), Vector2(212, 308), Vector2(180, 394)]), shirt)
+		# Neck
+		c.draw_rect(Rect2(158, 250, 44, 68), jacket.lightened(0.12))
+		# Head silhouette
+		c.draw_circle(Vector2(180, 178), 78, jacket.lightened(0.16))
+		# Stylized hair cap
+		c.draw_colored_polygon(PackedVector2Array([
+			Vector2(102, 176), Vector2(106, 124), Vector2(142, 96), Vector2(186, 92),
+			Vector2(236, 108), Vector2(258, 152), Vector2(252, 184), Vector2(238, 146),
+			Vector2(194, 134), Vector2(138, 140), Vector2(114, 166)]), hair)
+		# Toon rim highlight facing the monitor/window
+		c.draw_arc(Vector2(180, 178), 78, -PI * 0.92, -PI * 0.25, 28, rim, 3.5, true)
+		c.draw_polyline(PackedVector2Array([Vector2(46, 390), Vector2(88, 326), Vector2(148, 308)]), rim, 3.5, true)
+		# Floating name tag pill beside visitor
+		if _visitor_npc != "":
+			var label_text := Game.npc_name(_visitor_npc)
+			var f := UITheme.font(false, true)
+			var tw := f.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			var pill := Rect2(180 - tw * 0.5 - 16, 62, tw + 32, 28)
+			c.draw_rect(pill, Color("23262e").lerp(base, 0.2), true)
+			c.draw_rect(pill, rim, false, 1.8)
+			c.draw_string(f, Vector2(pill.position.x + 16, pill.position.y + 19), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("f2ece2")))
 	return c
 
 
@@ -460,10 +544,11 @@ func _update_workstation(silent: bool) -> void:
 			else Game.L("모니터 암과 데스크 매트, 명패가 생겼습니다.", "You got a monitor arm, a desk mat and a nameplate."))
 
 
-## Glass effect on a screen: a dark vignette suits the ink theme; on paper it reads as grey haze.
+## Clean matte-glass finish on the monitor: crisp paper look in light mode, gentle depth in dark mode.
 func _screen_fx_for_mode(mat: ShaderMaterial) -> void:
-	mat.set_shader_parameter("vignette", 0.12 if UITheme.is_light() else 0.38)
-	mat.set_shader_parameter("scanlines", 0.015 if UITheme.is_light() else 0.03)
+	mat.set_shader_parameter("vignette", 0.05 if UITheme.is_light() else 0.18)
+	mat.set_shader_parameter("scanlines", 0.0 if UITheme.is_light() else 0.008)
+	mat.set_shader_parameter("glare", 0.032 if UITheme.is_light() else 0.055)
 
 
 func _build_side_monitor() -> void:
