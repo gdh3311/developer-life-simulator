@@ -663,6 +663,22 @@
       "unlock": {
         "story": "c08_04"
       }
+    },
+    {
+      "id": "decor_tumbler",
+      "slot": "decor",
+      "name": {
+        "ko": "떠난 동료의 텀블러",
+        "en": "The tumbler a colleague left behind"
+      },
+      "file": "res://content/desk/decor_tumbler.png",
+      "size": [
+        59,
+        104
+      ],
+      "unlock": {
+        "story": "c09_05"
+      }
     }
   ]
 }

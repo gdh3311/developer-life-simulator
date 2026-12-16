@@ -10,7 +10,8 @@ extends Node
 ##   tries to switch the texts off today; ships a version that forgets the notice period (hidden CI),
 ##   then a config that doesn't match Docs (Daniel), then the fix.
 ## Both: start from the chapter 8 ending's "Start Chapter 9", use the ownership board in Dashboard,
-##   and end day 25 on the content pause (chapter 9 continues on day 26).
+##   and go through day 27 to the chapter 9 ending. prevent stays at NEXORA; recover moves to
+##   Brightloop through the second move window.
 
 const Desktop := preload("res://scripts/desktop/desktop.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
@@ -321,6 +322,7 @@ func _answer_for(key: String) -> String:
 	match key:
 		"c09_daniel_talk": return "hold" if _profile == "recover" else "sort"
 		"c09_daniel_talk2": return "respect"
+		"c09_move": return "move" if _profile == "recover" else "stay"
 	return ""
 
 
@@ -464,14 +466,78 @@ func _m06() -> void:
 		return
 	check(Story.evidence.grade("shared_ownership") == ("assigned" if recovering else "verified"),
 		"M06: shared_ownership is %s (own test %s the old router)" % ["assigned" if recovering else "verified", "doesn't guard" if recovering else "fails on"])
-	check(_paused_days.size() == 1 and _paused_days[0] == 26, "day 26 ends on the content pause (chapter 9 continues on day 27)")
+	check(_paused_days.is_empty(), "day 26 ends without a content pause")
 	Game._save()
 	check(Game.load_game(), "the day 26 save loads")
 	await Story.resume()
+	_desktop._show_day_summary()
+	check(not _desktop._content_done and not _desktop._chapter_done, "day 26 resumes with a normal next workday")
+	_desktop._on_next_day()
+	if await wait_until(func() -> bool: return active("c09_07"), "M07 begins on day 27"):
+		if await _m07() and await _m08():
+			await _ending()
+
+
+func _m07() -> bool:
+	var recovering := _profile == "recover"
+	if not await wait_until(func() -> bool: return Story.active.is_done("answer"), "M07: the call is answered"):
+		return false
+	var move: Dictionary = Game.state["flags"].get("c09_move", {})
+	check(move.get("decision", "") == ("move" if recovering else "stay") and move.get("from", "") == "nexora", "M07: the decision is recorded (%s)" % move.get("decision", ""))
+	check(Game.employer_name() == "NEXORA", "M07: nothing changes company until the chapter ends")
+	if recovering:
+		check(Story.active.submit_form("move_terms", {"approval": "jiwoo", "notice": "tomorrow"}).size() == 2,
+			"M07: handing deploy approval to Jiwoo and leaving tomorrow are returned")
+		check(Story.active.submit_form("move_terms", {"approval": "mina", "notice": "two_weeks"}).is_empty(), "M07: a two-week handoff to Mina is accepted")
+	else:
+		check(Story.active.submit_form("stay_terms", {"role": "everything"}).size() == 1, "M07: staying to carry everything is returned")
+		check(Story.active.submit_form("stay_terms", {"role": "table"}).is_empty(), "M07: staying inside the table is agreed")
+	return await wait_until(func() -> bool: return active("c09_08"), "M08 starts after the call", 90.0)
+
+
+func _m08() -> bool:
+	check(not Story.active.submit_form("next_quarter", {"requests": "table", "review": "monthly"}).is_empty(), "M08: the plan waits for the cycle check")
+	var board := _board()
+	check(board != null and board.mode() == "cycle", "M08: the board shows the first operating cycle")
+	for check_id in ["restock", "approval", "cut", "alerts"]:
+		check(_press("Check_" + check_id), "M08: check " + check_id)
+	check(not Story.active.is_done("cycle"), "M08: two checks still need fixing")
+	check(_press("Fix_approval") and _press("Fix_cut"), "M08: fix the approve rule and the cut that didn't change")
+	check(Story.active.is_done("cycle"), "M08: the first cycle is checked")
+	if _profile == "recover":
+		check(Story.active.submit_form("next_quarter", {"requests": "accept_all", "review": "when_broken"}).size() == 2,
+			"M08: accepting every request and checking only when broken are returned")
+	check(Story.active.submit_form("next_quarter", {"requests": "table", "review": "monthly"}).is_empty(), "M08: the quarter plan is published")
+	return await wait_until(func() -> bool: return Story.status("c09_08") == "done" and Game.state["day_done"], "day 27 ends after the quarter plan", 90.0)
+
+
+func _ending() -> void:
+	var recovering := _profile == "recover"
+	check(Story.chapter_missions(9).size() == 8 and Story.chapter_missions(9).all(func(m) -> bool: return Story.status(m.id) == "done"), "all eight chapter 9 tasks are done")
+	check(Story.Chapters.DATA[9]["complete"] and _paused_days.is_empty(), "chapter 9 is complete")
+	check(Game.employer_name() == ("Brightloop" if recovering else "NEXORA"), "the employer follows the second move window (%s)" % Game.employer_name())
+	var leaver := "daniel" if recovering else "sophie"
+	var said: Dictionary = preload("res://scripts/story/missions/c09_08_name_tags.gd").leaver_message()
+	check(Game.state["chat"].any(func(m: Dictionary) -> bool: return m["from"] == leaver and JSON.stringify(m["text"]) == JSON.stringify(said)),
+		"the person who left still answers in chat")
+	_desktop._show_day_summary()
+	check(_desktop._chapter_done, "day 27 ends the chapter")
+	_desktop._on_next_day()
+	await get_tree().process_frame
+	var texts: Array = _desktop._overlay.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) if _desktop._overlay != null else []
+	var all_text := "
+".join(texts)
+	check(all_text.contains("CHAPTER 9"), "chapter 9 has its own ending screen")
+	check(all_text.contains(Game.npc_name(leaver)), "the ending shows %s's empty desk and chat" % leaver)
+	check(all_text.contains(Game.L("다음 달부터", "From next month")) == recovering, "the ending says where the player goes next")
+	check(_desktop._overlay.find_child("EpilogueButton", true, false) != null, "with no chapter 10 yet, the ending offers the ending so far")
+	Game._save()
+	check(Game.load_game(), "the finished chapter 9 save loads")
+	await Story.resume()
 	var board := _board()
 	check(board != null and board.mode() == "record", "the board keeps the plan as a record")
-	var texts: Array = board.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) if board != null else []
-	check(texts.any(func(s: String) -> bool: return s.contains(Game.L("예약 상품 입고 알림 문자", "Pre-order restock text messages"))), "the record lists the restock texts")
+	var labels: Array = board.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text) if board != null else []
+	check(labels.any(func(s: String) -> bool: return s.contains(Game.L("예약 상품 입고 알림 문자", "Pre-order restock text messages"))), "the record lists the restock texts")
 
 
 func finish() -> void:

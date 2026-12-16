@@ -42,6 +42,8 @@ func mode() -> String:
 		return "gaps"
 	if Story.status("c09_02") == "active" and not Org.state().has("plan_sent"):
 		return "plan"
+	if Story.status("c09_08") == "active" and not Story.active.is_done("cycle"):
+		return "cycle"
 	return "record"
 
 
@@ -54,6 +56,8 @@ func _render() -> void:
 			_render_gaps()
 		"plan":
 			_render_plan()
+		"cycle":
+			_render_cycle()
 		_:
 			_render_record()
 
@@ -179,6 +183,50 @@ func correct_hours() -> void:
 	var m = Story.active
 	if mode() == "plan" and m != null and m.has_method("correct_converter_hours"):
 		m.correct_converter_hours()
+	_render()
+
+
+# --- M08: the first operating cycle -----------------------------------------------------
+
+const CHECK_TEXT := {
+	"restock": {"ko": "입고 알림 문자가 정한 대로 줄었나", "en": "Did the restock texts shrink as planned?"},
+	"approval": {"ko": "새 배포 승인자가 실제로 승인할 수 있나", "en": "Can the new deploy approver actually approve?"},
+	"cut": {"ko": "표에서 줄이거나 멈춘 일이 정말 그렇게 됐나", "en": "Did what the table cut really change?"},
+	"alerts": {"ko": "알림이 담당자에게 가나", "en": "Do alerts reach their owners?"},
+}
+
+
+func _render_cycle() -> void:
+	_body.add_child(UITheme.wrap(Game.L("새 팀의 첫 운영 주기입니다. 이름표가 바뀐 것과 실제로 바뀐 것을 하나씩 확인하세요.",
+		"The new team's first operating cycle. Check, one by one, whether things changed or only their name tags did."), 13, UITheme.TEXT2))
+	var c := Org.cycle()
+	for check in Org.CHECKS:
+		var panel := UITheme.card_info()
+		var col := UITheme.vbox(6)
+		panel.add_child(col)
+		col.add_child(UITheme.bold(Game.tx(CHECK_TEXT[check]), 14))
+		if not check in c["checked"]:
+			var b := UITheme.button(Game.L("확인하기", "Check"))
+			b.name = "Check_" + check
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			b.pressed.connect(_act.bind("run_check", check))
+			col.add_child(b)
+		else:
+			var bad: bool = Org.problem(check) and not check in c["fixed"]
+			col.add_child(UITheme.wrap(("⚠ " if bad else "✓ ") + Game.tx(Org.check_result(check)), 13, UITheme.WARN if bad else UITheme.OK))
+			if bad:
+				var f := UITheme.button(Game.tx(Org.fix_label(check)), "primary")
+				f.name = "Fix_" + check
+				f.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				f.pressed.connect(_act.bind("fix", check))
+				col.add_child(f)
+		_body.add_child(panel)
+
+
+func _act(method: String, check: String) -> void:
+	var m = Story.active
+	if mode() == "cycle" and m != null and m.has_method(method):
+		m.call(method, check)
 	_render()
 
 

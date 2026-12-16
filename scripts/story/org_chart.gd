@@ -142,3 +142,66 @@ static func load_of(p: Dictionary, person: String) -> int:
 
 static func over_capacity(p: Dictionary) -> Array:
 	return PEOPLE.filter(func(person: String) -> bool: return load_of(p, person) > capacity(person))
+
+
+# --- Day 27 (M08): the first operating cycle ----------------------------------------------------
+## Four checks on the board. Two always turn up a problem: the approve button still needs the old
+## team's lead group, and something the table cut still behaves as before (a stopped job still runs,
+## or a shrunk report's readers still expect the old cadence).
+const CHECKS := ["restock", "approval", "cut", "alerts"]
+
+
+static func cycle() -> Dictionary:
+	var s := state()
+	if not s.has("cycle"):
+		s["cycle"] = {"checked": [], "fixed": []}
+	return s["cycle"]
+
+
+## The first card the table didn't keep, preferring one that was stopped.
+static func cut_card() -> Dictionary:
+	var p: Dictionary = state().get("plan", {})
+	for level in ["stop", "shrink"]:
+		for c in plan_cards():
+			if String(p.get(c["id"], {}).get("level", "")) == level:
+				return {"card": c, "level": level}
+	return {}
+
+
+static func problem(check: String) -> bool:
+	return check == "approval" or (check == "cut" and not cut_card().is_empty())
+
+
+static func check_result(check: String) -> Dictionary:
+	match check:
+		"restock":
+			return t("입고 알림 문자: 모자이크에만 보내는 중 · 공지 30일 카운트다운", "Restock texts: Mosaic only · 30-day notice counting down")
+		"approval":
+			return t("배포 승인: 이름은 당신인데, CodeHub 보호 규칙이 아직 '커머스 경험팀 리드' 그룹을 요구해요. 승인 버튼이 회색이에요.",
+				"Deploy approval: it's in your name, but the CodeHub protection rule still requires the 'Commerce Experience lead' group. The approve button is grey.")
+		"cut":
+			var cut := cut_card()
+			if cut.is_empty():
+				return t("줄인 일 없음", "Nothing was cut")
+			if cut["level"] == "stop":
+				return {"ko": "'%s'를 종료로 적었는데 야간 작업이 아직 돌아요." % cut["card"]["title"]["ko"], "en": "'%s' is marked stopped, but its nightly job still runs." % cut["card"]["title"]["en"]}
+			return {"ko": "'%s'를 줄였는데 받는 쪽은 아직 예전 주기로 기다려요." % cut["card"]["title"]["ko"], "en": "'%s' was shrunk, but the people who use it still expect the old cadence." % cut["card"]["title"]["en"]}
+		"alerts":
+			return t("알림: 담당자별로 간다 · 월요일 오후 6건, 한 사람에게 몰린 건 없음", "Alerts: by owner · 6 pages Monday afternoon, none piled on one person")
+	return {}
+
+
+static func fix_label(check: String) -> Dictionary:
+	if check == "approval":
+		return t("나경에게 보호 규칙 변경 요청", "Ask Nakyung to update the protection rule")
+	if cut_card().get("level", "") == "stop":
+		return t("야간 작업 끄기", "Turn off the nightly job")
+	return t("받는 쪽에 바뀐 주기 알리기", "Tell its readers about the new cadence")
+
+
+static func cycle_done() -> bool:
+	var c := cycle()
+	for check in CHECKS:
+		if not check in c["checked"] or (problem(check) and not check in c["fixed"]):
+			return false
+	return true

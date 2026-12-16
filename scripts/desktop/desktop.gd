@@ -848,6 +848,9 @@ func _advance_workday() -> void:
 
 
 func _show_ending() -> void:
+	if Game.chapter() == 9:
+		_show_chapter9_ending()
+		return
 	if Game.chapter() == 8:
 		_show_chapter8_ending()
 		return
@@ -1074,6 +1077,68 @@ func _show_chapter6_ending() -> void:
 	_add_continue_button(v, Game.L("챕터 7 시작하기  →", "Start Chapter 7  →"))
 	if not Story.can_continue_chapter():
 		# No later chapter yet: the story so far closes with the (provisional) composed ending.
+		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
+		epilogue.name = "EpilogueButton"
+		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		epilogue.custom_minimum_size = Vector2(240, 40)
+		epilogue.pressed.connect(show_epilogue)
+		v.add_child(epilogue)
+
+
+## Chapter 9's last scene: an empty desk, and a personal chat that keeps answering.
+func _show_chapter9_ending() -> void:
+	UITheme.clear(_overlay)
+	(_overlay as ColorRect).color = Color(UITheme.DESK, 0.96)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var v := UITheme.vbox(12)
+	center.add_child(v)
+	var Org := preload("res://scripts/story/org_chart.gd")
+	var NameTags := preload("res://scripts/story/missions/c09_08_name_tags.gd")
+	var leaver := preload("res://scripts/story/missions/c09_05_last_day.gd").leaving()
+	var flags: Dictionary = Game.state["flags"]
+	for line in [
+		UITheme.label("CHAPTER 9  —  " + Game.L("이름이 바뀐 팀", "THE TEAM WITH A NEW NAME"), 13, UITheme.ACCENT),
+		UITheme.bold(Game.L("%s의 책상은 비어 있다", "%s's desk is empty") % Game.npc_name(leaver), 24),
+		UITheme.label("💬 %s · %s" % [Game.npc_name(leaver), Game.tx(NameTags.leaver_message())], 15, UITheme.TEXT2),
+	]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(line)
+	var list := UITheme.vbox(6)
+	list.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(list)
+	var cut: Array = Org.plan_cards().filter(func(c: Dictionary) -> bool: return String(flags.get("c09_org", {}).get("plan", {}).get(c["id"], {}).get("level", "keep")) != "keep")
+	var items: Array = [
+		Game.L("· 담당이 비어 있던 일 %d개에 이름이 생겼다", "· %d pieces of work nobody owned now have names") % int((flags.get("c09_org", {}).get("gaps", []) as Array).size()),
+		Game.L("· 다 할 수 없다는 표: 줄이거나 멈춘 일 %d개", "· The table that says we can't do it all: %d pieces shrunk or stopped") % cut.size(),
+		Game.L("· 입고 알림 문자: 모자이크에만, 30일 뒤 종료", "· Restock texts: Mosaic only, ending after 30 days"),
+		Game.L("· 인계: ", "· Handoffs: ") + Game.tx(Story.Evidence.KEYS["handoff_quality"]["labels"].get(Story.evidence.grade("handoff_quality"), {"ko": "-", "en": "-"})),
+		Game.L("· 일의 분담: ", "· Shared ownership: ") + Game.tx(Story.Evidence.KEYS["shared_ownership"]["labels"].get(Story.evidence.grade("shared_ownership"), {"ko": "-", "en": "-"})),
+	]
+	if flags.get("c08_report", {}).get("corrected", false):
+		items.append(Game.L("· 지난 보고서의 변환기 숫자를 실측으로 바로잡았다", "· The converters' number from the last report was corrected with measured time"))
+	var move: Dictionary = flags.get("c09_move", {})
+	if move.get("decision", "") == "move":
+		items.append(Game.L("· 다음 달부터 %s · 공동 계약의 반대편", "· From next month: %s · the other side of the joint contract") % Game.employer_name())
+	else:
+		items.append(Game.L("· %s에 남아 다음 분기도 표 안에서", "· Staying at %s, next quarter inside the table too") % Game.employer_name())
+	for text in items:
+		list.add_child(UITheme.label(text, 14, UITheme.TEXT))
+	var quiet := UITheme.label(Game.L("조직도에서 사라진 사람이 이야기에서 사라지지는 않는다", "Someone gone from the org chart isn't gone from the story"), 13, UITheme.MUTED)
+	quiet.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(quiet)
+	var back := UITheme.button(Game.L("파일과 기록 돌아보기", "Review files and records"), "primary" if not Story.can_continue_chapter() else "default")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.custom_minimum_size = Vector2(240, 40)
+	back.pressed.connect(func() -> void:
+		_overlay.queue_free()
+		_overlay = null
+		_day_transitioning = false
+		_end_day_btn.visible = true)
+	v.add_child(back)
+	_add_continue_button(v, Game.L("챕터 10 시작하기  →", "Start Chapter 10  →"))
+	if not Story.can_continue_chapter():
 		var epilogue := UITheme.button(Game.L("지금까지의 결말 보기", "See the ending so far"))
 		epilogue.name = "EpilogueButton"
 		epilogue.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

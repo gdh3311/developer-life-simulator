@@ -50,6 +50,7 @@ Open **Dashboard → My desk → Arrange desk**, or choose **Arrange my desk** i
 | 1:1 notebook | choosing the lead path in Chapter 7 |
 | Stack of papers | choosing the technical path in Chapter 7 |
 | Nakyung's sure/maybe/unknown stamp | sorting what was exposed in Chapter 8 |
+| The tumbler a colleague left behind | someone's last working day in Chapter 9 |
 
 Mats: navy felt (free), cork (Junior), pixel pattern (first merge), RGB (with the RGB keyboard).
 

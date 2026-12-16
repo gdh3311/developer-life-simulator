@@ -25,7 +25,7 @@ MAX_W = {"plant": 250, "mug": 130, "decor": 150}
 # Decor items keep believable relative sizes (on-desk height in px).
 DECOR_H = {"decor_pen_cup": 112, "decor_clock": 78, "decor_duck": 62, "decor_robot": 98, "decor_lucky_cat": 102,
            "decor_trophy": 104, "decor_controller": 44, "decor_cube": 54, "decor_bonsai": 92, "decor_snowglobe": 84,
-           "decor_rocket": 112, "decor_task_lamp": 158, "decor_film_camera": 72, "decor_notebook": 49}
+           "decor_rocket": 112, "decor_task_lamp": 158, "decor_film_camera": 72, "decor_notebook": 49, "decor_tumbler": 104}
 PREFIX = [("kb_", "keyboard"), ("mouse_", "mouse"), ("mug_", "mug"), ("plant_", "plant"), ("mat_", "mat"), ("decor_", "decor")]
 
 

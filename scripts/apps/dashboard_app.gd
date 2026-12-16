@@ -56,7 +56,7 @@ func _render() -> void:
 		return
 	_render_now()
 	if board_available():
-		var org := UITheme.button(Game.L("조직도 · 소유권 보드", "Org chart · Ownership board"), "primary" if Story.active != null and Story.active.id in ["c09_01", "c09_02"] else "default")
+		var org := UITheme.button(Game.L("조직도 · 소유권 보드", "Org chart · Ownership board"), "primary" if Story.active != null and Story.active.id in ["c09_01", "c09_02", "c09_08"] else "default")
 		org.name = "OpenOrgBoard"
 		org.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		org.pressed.connect(open_board.bind("org"))

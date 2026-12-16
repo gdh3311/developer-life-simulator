@@ -869,6 +869,36 @@ def decor_stamp():
     decor_finish(s, "decor_stamp", parts, yaw=-16, elevation=26)
 
 
+def decor_tumbler():
+    """The tumbler the colleague who left forgot on the desk, with a handwritten thank-you tag (chapter 9, M05)."""
+    s = reset()
+    steel = mat("brushed steel", "#9aa3ad", 0.32, 0.9)
+    teal = mat("teal coat", "#2f7f86", 0.42, coat=0.4)
+    lid = mat("lid", "#2a2e35", 0.5)
+    cork = mat("cork band", "#8f6136", 0.85)
+    tag = mat("paper tag", "#f4efe2", 0.9)
+    ink = mat("tag ink", "#2f5fae", 0.7)
+    string = mat("string", "#d9cfbf", 0.8)
+    parts = [cylinder("body", 0.034, 0.130, (0, 0, 0.065), teal, verts=64, r2=0.030)]
+    parts.append(cylinder("base ring", 0.0345, 0.008, (0, 0, 0.004), steel, verts=64))
+    parts.append(cylinder("grip", 0.0335, 0.026, (0, 0, 0.048), cork, verts=64, r2=0.0325))
+    parts.append(cylinder("rim", 0.0305, 0.010, (0, 0, 0.135), steel, verts=64))
+    parts.append(cylinder("lid", 0.031, 0.016, (0, 0, 0.148), lid, verts=64, r2=0.029))
+    parts.append(cylinder("sip", 0.008, 0.004, (0.012, 0, 0.158), steel, verts=24))
+    top, end = Vector((-0.026, -0.018, 0.134)), Vector((-0.040, -0.032, 0.100))
+    loop = cylinder("string", 0.0010, (end - top).length, tuple((top + end) / 2), string, verts=8)
+    loop.rotation_mode = "QUATERNION"
+    loop.rotation_quaternion = (end - top).to_track_quat("Z", "Y")
+    parts.append(loop)
+    card = cube("tag", (0.030, 0.0012, 0.020), (-0.040, -0.032, 0.090), tag, bev=0.0004)
+    card.rotation_euler = (0, math.radians(-8), math.radians(-18))
+    parts.append(card)
+    word = lettering("THANKS", 0.0055, (-0.040, -0.0335, 0.090), ink)
+    word.rotation_euler = (math.radians(90), math.radians(-8), math.radians(-18))
+    parts.append(word)
+    decor_finish(s, "decor_tumbler", parts, yaw=-18, elevation=16)
+
+
 def scene_work_lamp():
     s = reset()
     enamel = mat("sage enamel", "#4d5a55", 0.39, 0.31)
@@ -969,6 +999,7 @@ BUILDERS = {
     "decor_one_on_one": decor_one_on_one,
     "decor_paper_stack": decor_paper_stack,
     "decor_stamp": decor_stamp,
+    "decor_tumbler": decor_tumbler,
     "scene_work_lamp": scene_work_lamp,
     "mat_navy": lambda: desk_mat("mat_navy", "navy"),
     "mat_pixel": lambda: desk_mat("mat_pixel", "pixel"),

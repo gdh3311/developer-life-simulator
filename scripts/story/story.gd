@@ -72,6 +72,8 @@ const MISSIONS := [
 	preload("res://scripts/story/missions/c09_04_daniel_next.gd"),
 	preload("res://scripts/story/missions/c09_05_last_day.gd"),
 	preload("res://scripts/story/missions/c09_06_monday.gd"),
+	preload("res://scripts/story/missions/c09_07_call_again.gd"),
+	preload("res://scripts/story/missions/c09_08_name_tags.gd"),
 ]
 const SideEvents := preload("res://scripts/story/side_events.gd")
 const Arcs := preload("res://scripts/story/arcs.gd")
