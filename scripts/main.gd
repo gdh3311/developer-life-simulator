@@ -28,6 +28,7 @@ var _room: Control
 var _screen_off: ColorRect
 var _led: ColorRect
 var _desktop: Control
+var _screen_vp: SubViewport
 var _view := "desk"
 var _screen_powered := false
 var _camera_motion: Tween
@@ -156,6 +157,9 @@ func _build_monitor() -> void:
 	_desktop.size = SCREEN
 	_desktop.focus_view_requested.connect(_toggle_view)
 	vp.add_child(_desktop)
+	_screen_vp = vp
+	_apply_text_scale()
+	Game.display_changed.connect(_apply_text_scale)
 
 	var fx := ColorRect.new()
 	var mat := ShaderMaterial.new()
@@ -317,7 +321,16 @@ func _on_screen_on() -> void:
 
 # --- Effects -----------------------------------------------------------------
 
+## Larger text: the desktop gets fewer logical pixels on the same physical screen.
+func _apply_text_scale() -> void:
+	var logical := (SCREEN / Game.text_scale).floor()
+	_screen_vp.size_2d_override = Vector2i(logical)
+	_desktop.size = logical
+
+
 func shake(strength := 8.0) -> void:
+	if Game.reduce_motion:
+		return
 	var base := _rig.position
 	var t := create_tween()
 	for i in 7:

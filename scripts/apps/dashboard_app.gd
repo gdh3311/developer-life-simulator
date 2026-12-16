@@ -290,6 +290,30 @@ func _render() -> void:
 	wrow.add_child(wcheck)
 	wrow.add_child(UITheme.label(Game.L("끄면 딴짓을 해도 상사가 지나가지 않아요.", "When off, nobody walks by while you browse."), 11, UITheme.MUTED))
 	sv.add_child(wrow)
+	var sizerow := UITheme.hbox(10)
+	var sizel := UITheme.label(Game.L("글자 크기", "Text size"), 13, UITheme.TEXT2)
+	sizel.custom_minimum_size.x = 110
+	sizerow.add_child(sizel)
+	for ts in Game.TEXT_SCALES:
+		var sb := UITheme.button("%d%%" % roundi(float(ts) * 100.0), "primary" if is_equal_approx(Game.text_scale, float(ts)) else "default")
+		sb.name = "TextScale_%d" % roundi(float(ts) * 100.0)
+		sb.pressed.connect(func() -> void:
+			Game.set_text_scale(float(ts))
+			_render())
+		sizerow.add_child(sb)
+	sv.add_child(sizerow)
+	var mrow := UITheme.hbox(10)
+	var ml := UITheme.label(Game.L("화면 효과", "Screen effects"), 13, UITheme.TEXT2)
+	ml.custom_minimum_size.x = 110
+	mrow.add_child(ml)
+	var mcheck := CheckButton.new()
+	mcheck.name = "ScreenEffects"
+	mcheck.button_pressed = not Game.reduce_motion
+	mcheck.focus_mode = Control.FOCUS_NONE
+	mcheck.toggled.connect(func(on: bool) -> void: Game.set_reduce_motion(not on))
+	mrow.add_child(mcheck)
+	mrow.add_child(UITheme.label(Game.L("끄면 축하 효과와 화면 흔들림이 나오지 않아요.", "When off, no confetti and no screen shake."), 11, UITheme.MUTED))
+	sv.add_child(mrow)
 	for vol in [["music", Game.L("음악", "Music")], ["sfx", Game.L("효과음", "Sound effects")], ["ambience", Game.L("사무실 소리", "Office ambience")]]:
 		var vrow := UITheme.hbox(10)
 		var vl := UITheme.label(vol[1], 13, UITheme.TEXT2)

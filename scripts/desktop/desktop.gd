@@ -175,10 +175,13 @@ func open_app(id: String) -> void:
 			w.move_to_front()
 		return
 	var app := _app(id)
+	var pos := Vector2(40 + _cascade * 30, TOPBAR_H + 14 + _cascade * 22)
+	# With larger text the desktop has fewer logical pixels: keep every new window on screen.
 	var win_size: Vector2 = app["size"]
+	if size.x > pos.x + 400 and size.y > pos.y + 300:
+		win_size = win_size.min(size - pos - Vector2(12, 8))
 	var win := OSWindow.new()
 	win.setup(id, app["name"], app["color"], app["icon"], Apps.build(id, self), win_size)
-	var pos := Vector2(40 + _cascade * 30, TOPBAR_H + 14 + _cascade * 22)
 	win.position = pos
 	_cascade = (_cascade + 1) % 6
 	_windows.add_child(win)
@@ -1606,6 +1609,8 @@ func _on_fx_event(kind: String, d: Dictionary) -> void:
 
 
 func confetti(amount := 120) -> void:
+	if Game.reduce_motion:
+		return
 	var p := CPUParticles2D.new()
 	p.position = Vector2(size.x / 2.0, -10)
 	p.amount = amount

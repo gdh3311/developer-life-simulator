@@ -113,6 +113,8 @@ func _load_settings() -> void:
 		lang = String(data.get("lang", "ko"))
 		walkby_enabled = bool(data.get("walkby", true))
 		tutorial_details = bool(data.get("tutorial_details", true))
+		text_scale = clampf(float(data.get("text_scale", 1.0)), 1.0, TEXT_SCALES[-1])
+		reduce_motion = bool(data.get("reduce_motion", false))
 
 
 func has_settings() -> bool:
@@ -137,6 +139,26 @@ func set_walkby(on: bool) -> void:
 	_store_settings()
 
 
+## Accessibility: larger text (the in-game screen's logical size shrinks, so everything scales evenly)
+## and no confetti or screen shake.
+const TEXT_SCALES := [1.0, 1.1, 1.2]
+signal display_changed
+var text_scale := 1.0
+var reduce_motion := false
+
+
+func set_text_scale(v: float) -> void:
+	text_scale = clampf(v, 1.0, TEXT_SCALES[-1])
+	_store_settings()
+	display_changed.emit()
+
+
+func set_reduce_motion(on: bool) -> void:
+	reduce_motion = on
+	_store_settings()
+	display_changed.emit()
+
+
 func set_tutorial_details(on: bool) -> void:
 	tutorial_details = on
 	_store_settings()
@@ -144,7 +166,8 @@ func set_tutorial_details(on: bool) -> void:
 
 func _store_settings() -> void:
 	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"lang": lang, "walkby": walkby_enabled, "tutorial_details": tutorial_details}))
+	f.store_string(JSON.stringify({"lang": lang, "walkby": walkby_enabled, "tutorial_details": tutorial_details,
+		"text_scale": text_scale, "reduce_motion": reduce_motion}))
 	f.close()
 
 

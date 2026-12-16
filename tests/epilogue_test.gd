@@ -52,6 +52,7 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 	_eight()
+	_final_eight()
 	_rules()
 	_colleagues()
 	await _in_game()
@@ -75,6 +76,42 @@ func _eight() -> void:
 				check(e["provisional"], tag + ": marked provisional before chapter 12")
 				seen[e["career"] + "+" + e["service"]] = true
 	check(seen.size() == 8, "the eight representative saves give eight different endings (%d)" % seen.size())
+
+
+## Chapter 12: eight finished saves, one per path the fourth-year talk and the cutover can lead to.
+## Each must close on a different, non-provisional ending, and the gift must reach the desk line.
+const FINALS := [
+	# [employer, focus, profile, path, mentoring, gift to]
+	["nexora", "lead", "prevent", "lead", "explained", "jiwoo"],
+	["brightloop", "lead", "recover", "lead", "explained", "bom"],
+	["nexora", "technical", "prevent", "technical", "explained", "sophie"],
+	["brightloop", "technical", "recover", "technical", "explained", "jiwoo"],
+	["nexora", "technical", "prevent", "technical", "independent", "bom"],
+	["nexora", "technical", "prevent", "move", "explained", "sophie"],
+	["brightloop", "lead", "prevent", "small", "explained", "jiwoo"],
+	["nexora", "lead", "recover", "rest", "explained", "bom"],
+]
+
+
+func _final_eight() -> void:
+	var seen := {}
+	for f in FINALS:
+		_fresh(f[0], f[1], f[2])
+		Game.state["day"] = 35
+		Story.evidence.set_grade("mentoring_evidence", f[4], "test")
+		Game.state["flags"]["c12"] = {"path": f[3], "gift": {"item": "note", "to": f[5]}}
+		var e: Dictionary = Epilogue.new().compose()
+		var tag := "final %s/%s/%s/%s" % [f[0], f[1], f[2], f[3]]
+		check(not e["provisional"], tag + ": the final ending is not provisional")
+		check(Game.tx(e["desk"]).contains(Game.npc_name(f[5])), tag + ": the desk line names who got the gift")
+		seen[e["career"] + "+" + e["service"] + "+" + Game.tx(e["life"])] = true
+	check(seen.size() == 8, "eight finished saves give eight different final endings (%d)" % seen.size())
+	_fresh("nexora", "lead", "recover")
+	Game.state["day"] = 35
+	Game.state["flags"]["c12"] = {"path": "rest"}
+	check(Game.tx(Epilogue.new().compose()["life"]).contains("한 달"), "the rest path changes the life line")
+	Game.state["flags"]["c12"] = {"path": "move"}
+	check(Epilogue.new().compose()["career"] == "lead_elsewhere", "moving on from NEXORA as a lead → leading elsewhere")
 
 
 func _rules() -> void:
