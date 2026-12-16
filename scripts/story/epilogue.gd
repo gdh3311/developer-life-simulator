@@ -78,6 +78,25 @@ func compose() -> Dictionary:
 
 func career_scene(employer: String, focus: String) -> String:
 	var ev = Story.evidence
+	# Chapter 12's fourth-year talk names the path outright; it wins over what the record suggests.
+	var path := String(Game.state["flags"].get("c12", {}).get("path", ""))
+	var away := employer == "brightloop"
+	match path:
+		"lead":
+			return "lead_elsewhere" if away else "lead_here"
+		"technical":
+			if ev.grade("mentoring_evidence") == "independent":
+				return "mentor"
+			return "technical_elsewhere" if away else "technical_here"
+		"move":
+			# Moving on: the role you grew into, at the other company.
+			if focus == "lead":
+				return "lead_here" if away else "lead_elsewhere"
+			return "technical_here" if away else "technical_elsewhere"
+		"small":
+			return "own_path"
+		"rest":
+			return "steady"
 	if ev.grade("mentoring_evidence") == "independent" and focus != "lead":
 		return "mentor"
 	if focus == "lead":
@@ -132,6 +151,9 @@ func _colleague(id: String) -> Dictionary:
 
 
 func life_line() -> Dictionary:
+	if String(Game.state["flags"].get("c12", {}).get("path", "")) == "rest":
+		return t("한 달을 쉬었다. 알림을 끄고, 미뤄 둔 사람들을 만났다. 돌아온 첫날 책상은 그대로였다.",
+			"You took the month. Notifications off, the people you'd put off, finally. On the first day back, the desk was just as you left it.")
 	if Game.stat("caught_slacking") >= 3:
 		return t("일하는 척하는 법보다 쉬는 법을 먼저 배웠다. 요즘은 쉴 때 그냥 쉰다고 말한다.",
 			"You learned to rest before you learned to look busy. These days you just say you're taking a break.")
@@ -147,19 +169,28 @@ func life_line() -> Dictionary:
 
 ## The last look at the desk: what is on it, in words (a rendered image comes with chapter 12).
 func desk_line() -> Dictionary:
+	var given := String(Game.state["flags"].get("c12", {}).get("gift", {}).get("item", ""))
 	var names_ko: Array = []
 	var names_en: Array = []
 	for slot in ["keyboard", "mug", "plant"]:
 		var it := DeskItems.equipped(slot)
-		if not it.is_empty():
+		if not it.is_empty() and String(it.get("id", "")) != given:
 			names_ko.append(String(it["name"]["ko"]))
 			names_en.append(String(it["name"]["en"]))
 	for p in DeskItems.placed():
 		var it := DeskItems.item(String(p["id"]))
-		if not it.is_empty():
+		if not it.is_empty() and String(p["id"]) != given:
 			names_ko.append(String(it["name"]["ko"]))
 			names_en.append(String(it["name"]["en"]))
-	return {"ko": "마지막으로 본 책상: " + ", ".join(names_ko) + ".", "en": "The desk, one last look: " + ", ".join(names_en) + "."}
+	var line := {"ko": "마지막으로 본 책상: " + ", ".join(names_ko) + ".", "en": "The desk, one last look: " + ", ".join(names_en) + "."}
+	var gift: Dictionary = Game.state["flags"].get("c12", {}).get("gift", {})
+	if not gift.is_empty():
+		var it := DeskItems.item(String(gift.get("item", "")))
+		var what: Dictionary = it["name"] if not it.is_empty() else t("손으로 쓴 메모", "A handwritten note")
+		var who := Game.npc_name(String(gift.get("to", "")))
+		line.ko += " %s은(는) 이제 %s 님의 책상에 있다." % [String(what["ko"]), who]
+		line.en += " %s now sits on %s's desk." % [String(what["en"]), who]
+	return line
 
 
 ## The evidence record as short "name: grade" lines, for the closing screen.

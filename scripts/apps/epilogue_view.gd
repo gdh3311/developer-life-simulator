@@ -4,6 +4,7 @@ extends ScrollContainer
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Epilogue := preload("res://scripts/story/epilogue.gd")
+const DeskItems := preload("res://scripts/room/desk_items.gd")
 
 signal closed
 
@@ -45,6 +46,10 @@ func _ready() -> void:
 	if not record.is_empty():
 		v.add_child(_section(Game.L("내 기록", "My record"), record))
 
+	if not ending["provisional"]:
+		v.add_child(_last_look())
+		v.add_child(_credits())
+
 	var close := UITheme.button(Game.L("데스크톱으로 돌아가기", "Back to the desktop"), "primary")
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close.custom_minimum_size = Vector2(240, 40)
@@ -60,4 +65,63 @@ func _section(title: String, lines: Array) -> Control:
 	for line in lines:
 		v.add_child(UITheme.wrap(String(line), 14, UITheme.TEXT))
 	card.add_child(v)
+	return card
+
+
+## The last image (chapter 12): the monitor switched off and the props the player actually put on the desk.
+func _last_look() -> Control:
+	var given := String(Game.state["flags"].get("c12", {}).get("gift", {}).get("item", ""))
+	var panel := PanelContainer.new()
+	panel.name = "LastLook"
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.05, 0.06, 0.08)
+	bg.set_corner_radius_all(10)
+	bg.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", bg)
+	var v := UITheme.vbox(10)
+	panel.add_child(v)
+	var monitor := ColorRect.new()
+	monitor.name = "MonitorOff"
+	monitor.color = Color(0.02, 0.02, 0.03)
+	monitor.custom_minimum_size = Vector2(260, 120)
+	monitor.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(monitor)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var items: Array = []
+	for slot in ["keyboard", "mug", "plant"]:
+		items.append(DeskItems.equipped(slot))
+	for p in DeskItems.placed():
+		items.append(DeskItems.item(String(p["id"])))
+	for it in items:
+		if it.is_empty() or String(it.get("id", "")) == given:
+			continue
+		var tex := DeskItems.texture(it)
+		if tex == null:
+			continue
+		var pic := TextureRect.new()
+		pic.name = "Prop_" + String(it["id"])
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(72, 72)
+		pic.modulate = Color(0.75, 0.75, 0.8)   # lights off, only the lamp's last glow
+		row.add_child(pic)
+	var caption := UITheme.label(Game.L("꺼진 모니터, 책상 위에 남은 것들.", "The monitor off, and what stays on the desk."), 12, UITheme.MUTED)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(caption)
+	return panel
+
+
+func _credits() -> Control:
+	var lines := [
+		Game.L("Developer Life Simulator", "Developer Life Simulator"),
+		Game.L("인턴의 첫 주부터 다음 사람의 첫날까지, 열두 챕터.", "Twelve chapters, from the intern week to the next person's first day."),
+		Game.L("함께한 사람들: ", "With: ") + ", ".join(["Daniel", "Mina", "Alex", "Sophie", "Jiwoo", "Raon", "Hana", "Yuri", "Taeseok", Game.npc_name("seojin"), Game.npc_name("bom")]),
+		Game.L("플레이해 주셔서 고맙습니다.", "Thank you for playing."),
+	]
+	var card := _section(Game.L("크레딧", "Credits"), lines)
+	card.name = "Credits"
 	return card

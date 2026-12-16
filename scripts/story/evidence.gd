@@ -134,6 +134,7 @@ const SOURCES := {
 	"c09_08": {"ko": "달라진 이름표", "en": "The new name tags"},
 	"jw_shipping": {"ko": "지우의 배송비 PR", "en": "Jiwoo's shipping fee PR"},
 	"jw_boxes": {"ko": "지우의 상자 수 PR", "en": "Jiwoo's box count PR"},
+	"c12_03": {"ko": "나 없이 하는 연습", "en": "Practice without me"},
 }
 
 

@@ -946,6 +946,11 @@ func _advance_workday() -> void:
 
 
 func _show_ending() -> void:
+	if Game.chapter() == 12:
+		# The last chapter closes on the ending itself (not provisional any more).
+		Sfx.play("promote")
+		show_epilogue()
+		return
 	if Game.chapter() == 11:
 		_show_chapter11_ending()
 		return
@@ -1586,7 +1591,9 @@ func _main_call(method: String, arg = null) -> void:
 func _on_fx_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"pr_merged":
-			if CodeHub.get_pr(int(d["pr"])).get("author", "") == "me":
+			var merged := CodeHub.get_pr(int(d["pr"]))
+			# A newcomer's first PR (chapter 12) gets the same celebration as the player's on day one.
+			if merged.get("author", "") == "me" or merged.get("flags", {}).get("first_pr", false):
 				confetti()
 		"ci":
 			if CodeHub.get_pr(int(d["pr"])).get("author", "") == "me" and not d["ok"]:

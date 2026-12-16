@@ -3,7 +3,7 @@ extends RefCounted
 ## c11_05). Buttons call the mission's operate(); names are Cutover_<action> for tests.
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
-const STEPS := ["c11_02", "c11_04", "c11_05"]
+const STEPS := ["c11_02", "c11_04", "c11_05", "c12_03"]
 
 
 static func shows(m: RefCounted) -> bool:
@@ -17,7 +17,7 @@ static func add_to(root: Container, m: RefCounted) -> void:
 	var v := UITheme.vbox(8)
 	root.add_child(card)
 	card.add_child(v)
-	v.add_child(UITheme.bold(Game.L("ATLAS 전환 콘솔", "ATLAS cutover console"), 16))
+	v.add_child(UITheme.bold(Game.L("운영 문서 연습", "Runbook rehearsal") if m.id == "c12_03" else Game.L("ATLAS 전환 콘솔", "ATLAS cutover console"), 16))
 	var controls: Array = []
 	match m.id:
 		"c11_02":
@@ -26,6 +26,8 @@ static func add_to(root: Container, m: RefCounted) -> void:
 			controls = _windows(v, m)
 		"c11_05":
 			controls = _criteria(v, m)
+		"c12_03":
+			controls = _rehearsal(v, m)
 	for action in controls:
 		var b := UITheme.button(Game.L(action[1], action[2]), action[3] if action.size() > 3 else "default")
 		b.name = "Cutover_" + action[0]
@@ -81,4 +83,25 @@ static func _criteria(v: VBoxContainer, m: RefCounted) -> Array:
 	controls.append(["complete", "계속 · 나머지 판매자도 전환", "Continue · move the remaining sellers", "primary"])
 	controls.append(["phased", "축소 · M17만 유지", "Scale back · keep only M17"])
 	controls.append(["restored", "되돌림 · 기존 경로로", "Roll back · to the old route"])
+	return controls
+
+
+## Chapter 12: the next owner follows only the runbook and stops at the first line it lacks.
+static func _rehearsal(v: VBoxContainer, m: RefCounted) -> Array:
+	# Only what the runbook actually says is listed; a missing line shows up when Jiwoo stops there.
+	var gaps: Array = m.missing()
+	var stopped := String(m.data().get("stopped", ""))
+	for line in m.RUNBOOK:
+		var key: String = line[0]
+		if key == stopped:
+			v.add_child(UITheme.label("✗ " + Game.L(line[1] + " · 문서에 없음", line[2] + " · not in the runbook"), 14, UITheme.WARN))
+		elif not key in gaps:
+			v.add_child(UITheme.label(("✓ " if m.is_done("rehearse") else "· ") + Game.L(line[1], line[2]), 14, UITheme.OK if m.is_done("rehearse") else UITheme.TEXT))
+	if m.is_done("rehearse"):
+		return []
+	var controls := [["rehearse", "지우에게 처음부터 맡겨 보기 (+15분)", "Let Jiwoo run it from the start (+15 min)", "primary"]]
+	if stopped != "":
+		for line in m.RUNBOOK:
+			if line[0] == stopped:
+				controls.append(["fix_" + stopped, "'%s' 줄 채우기 (+10분)" % line[1], "Fill in '%s' (+10 min)" % line[2]])
 	return controls
