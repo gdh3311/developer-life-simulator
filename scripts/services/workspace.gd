@@ -15,6 +15,7 @@ signal tests_finished(result: Dictionary)
 signal main_updated  # a teammate (or a merge) moved origin/main
 
 const ProcJob := preload("res://scripts/services/proc_job.gd")
+const Runtime := preload("res://scripts/services/runtime.gd")
 const NPC_EMAILS := ["daniel@nexora.dev", "sophie@nexora.dev", "mina@nexora.dev", "alex@nexora.dev", "codehub@nexora.dev"]
 const BOT_OPTION := "nexora-bot"
 
@@ -164,6 +165,10 @@ func prepare() -> Dictionary:
 		branch = _snap["branch"]
 		var saved: Dictionary = Game.state.get("workspace_checkpoint", {})
 		restore_changed = not saved.is_empty() and (saved.get("head", "") != _snap["head"] or saved.get("branch", "") != branch or saved.get("remote_main", "") != _snap["remote"].get("main", ""))
+		if Runtime.sandboxed():
+			# Grant the sandbox its folders now (once per slot; walks the whole tree) so the first
+			# test run isn't spent on it.
+			await run("node", ["--version"], 120.0)
 	_preparing = false
 	return result
 
@@ -171,7 +176,7 @@ func prepare() -> Dictionary:
 func _prepare_sync() -> Dictionary:
 	if not _write_gitconfig():
 		return {"ok": false, "message": "Cannot write Git settings / Git 설정 저장 실패"}
-	if OS.execute("git", ["--version"]) != 0:
+	if OS.execute(Runtime.git(), ["--version"]) != 0:
 		return {"ok": false, "message": "git engine not found / git 엔진을 찾을 수 없습니다."}
 	if exists():
 		return {"ok": true, "message": "workspace mounted"}
@@ -194,23 +199,23 @@ func _prepare_sync() -> Dictionary:
 			return {"ok": false, "message": "git %s failed" % " ".join(PackedStringArray(s))}
 
 	DirAccess.make_dir_recursive_absolute(origin)
-	OS.execute("git", ["init", "--bare", "-b", "main", origin])
-	OS.execute("git", ["-C", origin, "config", "receive.advertisePushOptions", "true"])
+	OS.execute(Runtime.git(), ["init", "--bare", "-b", "main", origin])
+	OS.execute(Runtime.git(), ["-C", origin, "config", "receive.advertisePushOptions", "true"])
 	var hooks := origin.path_join("hooks")
 	var f := FileAccess.open(hooks.path_join("pre-receive"), FileAccess.WRITE)
 	if f == null:
 		return {"ok": false, "message": "Cannot create hook / 훅 생성 실패"}
 	f.store_string(PROTECT_MAIN_HOOK)
 	f.close()
-	OS.execute("git", ["-C", origin, "config", "core.hooksPath", hooks])
+	OS.execute(Runtime.git(), ["-C", origin, "config", "core.hooksPath", hooks])
 	_git_sync(bot, ["remote", "add", "origin", V_ORIGIN])
 	_git_sync(bot, ["push", "-o", BOT_OPTION, "-u", "origin", "main"])
 
 	DirAccess.make_dir_recursive_absolute(home)
-	if OS.execute("git", ["-C", home, "clone", V_ORIGIN, "commerce-api"]) != 0:
+	if OS.execute(Runtime.git(), ["-C", home, "clone", V_ORIGIN, "commerce-api"]) != 0:
 		return {"ok": false, "message": "clone failed"}
 	DirAccess.make_dir_recursive_absolute(ci.get_base_dir())
-	if OS.execute("git", ["-C", ci.get_base_dir(), "clone", V_ORIGIN, "commerce-api"]) != 0:
+	if OS.execute(Runtime.git(), ["-C", ci.get_base_dir(), "clone", V_ORIGIN, "commerce-api"]) != 0:
 		return {"ok": false, "message": "CI clone failed / CI 복제 실패"}
 	return {"ok": true, "message": "workspace created"}
 
@@ -278,7 +283,7 @@ static func _as(who: String, args: Array) -> Array:
 
 func _git_sync(dir: String, args: Array) -> int:
 	var out := []
-	return OS.execute("git", PackedStringArray(["-C", dir] + args), out, true)
+	return OS.execute(Runtime.git(), PackedStringArray(["-C", dir] + args), out, true)
 
 
 func _copy_dir(from: String, to: String) -> void:
@@ -310,8 +315,15 @@ func wipe() -> bool:
 
 # --- Processes ----------------------------------------------------------------
 
-func run(path: String, args: Array, timeout_sec := 15.0) -> Dictionary:
+## `cwd` is honoured only for sandboxed node runs (the helper sets it); plain processes start in the
+## game's own working directory, so callers pass absolute paths unless Runtime.sandboxed().
+func run(path: String, args: Array, timeout_sec := 15.0, cwd := "") -> Dictionary:
 	active_jobs += 1
+	if path == "node":
+		# Every node run executes code from the workspace (the player's, or the game's probes on it).
+		var cmd := Runtime.node_command(args, root, timeout_sec, cwd)
+		path = cmd[0]
+		args = cmd[1]
 	var job := ProcJob.new()
 	var result: Dictionary = await job.run(path, PackedStringArray(args), timeout_sec)
 	active_jobs -= 1
@@ -319,7 +331,7 @@ func run(path: String, args: Array, timeout_sec := 15.0) -> Dictionary:
 
 
 func _git_in(dir: String, args: Array, timeout_sec := 20.0) -> Dictionary:
-	return await run("git", ["-C", dir] + args, timeout_sec)
+	return await run(Runtime.git(), ["-C", dir] + args, timeout_sec)
 
 
 ## Checks a player git command. Returns "" if allowed, else the reason (shown in the terminal).
@@ -393,7 +405,7 @@ func apply_agent_patch(patch: String, reverse := false) -> String:
 	if reverse:
 		args.append("--reverse")
 	args.append_array(["--", patch_path])
-	var code := OS.execute("git", args, output, true) if write_error == OK else -1
+	var code := OS.execute(Runtime.git(), args, output, true) if write_error == OK else -1
 	DirAccess.remove_absolute(patch_path)
 	if code == 0:
 		repo_changed.emit()
@@ -404,7 +416,7 @@ func apply_agent_patch(patch: String, reverse := false) -> String:
 
 func has_node_runtime() -> bool:
 	if _node_ok == -1:
-		_node_ok = 1 if OS.execute("node", ["--version"]) == 0 else 0
+		_node_ok = 1 if OS.execute(Runtime.node(), ["--version"]) == 0 else 0
 	return _node_ok == 1
 
 
@@ -418,16 +430,19 @@ func run_tests(dir := "", emit := true) -> Dictionary:
 			"error": Game.L("테스트 런타임(Node.js)을 찾을 수 없습니다.", "Test runtime (Node.js) not found.")}
 	var files: Array = []
 	var tests_dir := dir.path_join("tests")
+	# Sandboxed, the test runner gets paths relative to the checkout: an absolute path is treated as a
+	# glob and walked from C:\, which the sandbox can't read.
+	var relative := Runtime.sandboxed()
 	if DirAccess.dir_exists_absolute(tests_dir):
 		for f in DirAccess.get_files_at(tests_dir):
 			if f.ends_with(".test.ts"):
-				files.append(tests_dir.path_join(f))
+				files.append("tests/" + f if relative else tests_dir.path_join(f))
 	if files.is_empty():
 		return {"ok": false, "passed": 0, "failed": 0, "tests": [], "output": "", "error": Game.L("테스트 파일이 없습니다.", "No test files.")}
 	if dir == repo:
 		_player_tests_running += 1
 	var r := await run("node", ["--experimental-strip-types", "--no-warnings", "--test",
-		"--test-reporter=tap", "--test-timeout=8000"] + files, 25.0)
+		"--test-reporter=tap", "--test-timeout=8000"] + files, 25.0, dir if relative else "")
 	if dir == repo:
 		_player_tests_running -= 1
 	var parsed := _parse_tap(r["out"])

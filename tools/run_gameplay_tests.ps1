@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Godot,
     [switch]$Screenshots,
     [switch]$EngineVerbose,
-    [ValidateSet('gameplay', 'chapter', 'chapter2', 'chapter3', 'recovery', 'desk', 'browser', 'events', 'arcade', 'desk_assets', 'studio', 'career', 'chapter4', 'chapter4_edge', 'chapter5', 'chapter6', 'tickets', 'evidence', 'npc_pr', 'delegation', 'art', 'epilogue', 'chapter7', 'chapter8', 'chapter9', 'chapter10', 'chapter11', 'chapter12', 'slots')][string]$Suite = 'gameplay',
+    [ValidateSet('gameplay', 'sandbox', 'chapter', 'chapter2', 'chapter3', 'recovery', 'desk', 'browser', 'events', 'arcade', 'desk_assets', 'studio', 'career', 'chapter4', 'chapter4_edge', 'chapter5', 'chapter6', 'tickets', 'evidence', 'npc_pr', 'delegation', 'art', 'epilogue', 'chapter7', 'chapter8', 'chapter9', 'chapter10', 'chapter11', 'chapter12', 'slots')][string]$Suite = 'gameplay',
     [ValidateSet('prevent', 'recover', 'resume')][string]$Profile = 'prevent'
 )
 
@@ -42,7 +42,7 @@ New-Item -ItemType Directory -Path $qaPath, $outputPath -Force | Out-Null
 $buildIgnore = Join-Path $workspacePath 'build\.gdignore'
 if (-not (Test-Path -LiteralPath $buildIgnore)) { [IO.File]::WriteAllText($buildIgnore, '') }
 
-foreach ($entry in @('scripts', 'scenes', 'shaders', 'content', 'audio', 'tests', 'icon.svg')) {
+foreach ($entry in @('scripts', 'scenes', 'shaders', 'content', 'audio', 'tests', 'runtime', 'icon.svg')) {
     Copy-Item -LiteralPath (Join-Path $workspacePath $entry) -Destination $qaPath -Recurse
 }
 $projectText = [IO.File]::ReadAllText((Join-Path $workspacePath 'project.godot'))

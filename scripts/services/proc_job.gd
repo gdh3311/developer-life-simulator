@@ -66,12 +66,24 @@ func _finish(out: String, code: int) -> void:
 	_finished.emit({"code": code, "out": out, "err": err, "timed_out": _timed_out})
 
 
+## Output kept per stream. Anything past this is read and dropped, so runaway output can't exhaust
+## memory; the timeout still ends a process that never stops printing.
+const MAX_OUTPUT := 4 * 1024 * 1024
+
+
 static func _read_all(f: FileAccess) -> String:
 	var bytes := PackedByteArray()
+	var dropped := 0
 	# A pipe read may return a partial chunk; only an empty read means EOF.
 	while true:
 		var chunk := f.get_buffer(4096)
 		if chunk.is_empty():
 			break
-		bytes.append_array(chunk)
-	return bytes.get_string_from_utf8()
+		if bytes.size() < MAX_OUTPUT:
+			bytes.append_array(chunk)
+		else:
+			dropped += chunk.size()
+	var text := bytes.get_string_from_utf8()
+	if dropped > 0:
+		text += "\n[output truncated: %d bytes dropped]\n" % dropped
+	return text
