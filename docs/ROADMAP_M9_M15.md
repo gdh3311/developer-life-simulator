@@ -58,7 +58,7 @@ M9와 M11의 일부(자동 장거리 세이브 테스트)는 병행할 수 있�
 - 시스템 Git·Node를 지운 환경에서 기존 41개 실행이 동봉 런타임으로 통과한다.
 - 격리 수단, 한계, 고른 이유를 ADR로 남긴다(ADR-002).
 
-> 진행(2026-12-16): **격리 프로토타입 완료.** AppContainer(능력 없음) + 작업 개체 + Node 권한 모드 두 층. 작업 폴더는 읽기만, `.sandbox_tmp`만 쓰기. 모든 `Workspace.run("node", …)`이 `scripts/services/runtime.gd`를 거친다. 출력은 4MB 상한. `-Suite sandbox` 26개 검사: 격리를 끄면 일곱 가지 시도가 모두 새고, 켜면 모두 막힌다. 결정과 한계는 [ADR-002](ADR-002-sandbox.md). 남은 것: Node·Git 배포본 동봉(내려받기 필요), 동봉 버전에 맞춘 플래그, Git 하위 프로세스 재확인, 시스템 Git·Node 없는 환경에서 전체 회귀.
+> 진행(2026-12-16): **격리 프로토타입 완료.** AppContainer(능력 없음) + 작업 개체 + Node 권한 모드 두 층. 작업 폴더는 읽기만, `.sandbox_tmp`만 쓰기. 모든 `Workspace.run("node", …)`이 `scripts/services/runtime.gd`를 거친다. 출력은 4MB 상한. `-Suite sandbox` 26개 검사: 격리를 끄면 일곱 가지 시도가 모두 새고, 켜면 모두 막힌다. 결정과 한계는 [ADR-002](ADR-002-sandbox.md). 같은 날 이어서: Git이 다른 프로그램을 띄울 길(로컬 설정, `.git` 편집, 실행 옵션, `push -o`로 main 보호 우회)을 막았다. Node.js 26.15.0 LTS와 MinGit 2.56.1을 동봉했다(`tools/runtime/fetch.ps1`, 체크섬 고정, [고지](THIRD_PARTY_NOTICES.md)). `-Suite sandbox`는 67개 검사. 시스템 Node·Git을 PATH에서 뺀 상태로 전체 회귀를 돌렸다. 남은 것: 설치 폴더 권한(M10).
 
 **위험과 대안.** 격리가 Windows 버전·권한에 따라 성립하지 않으면, 플레이어 코드 실행 범위를 좁히는 쪽으로 설계를 바꾼다(예: 테스트를 게임이 만든 임시 폴더 하나에서만, 네트워크 모듈을 불러올 수 없는 실행 방식). 해결 전에는 M12로 넘어가지 않는다.
 

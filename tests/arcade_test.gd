@@ -95,8 +95,11 @@ func _run() -> void:
 	var typed_key := _key(KEY_X)
 	typed_key.unicode = "x".unicode_at(0)
 	Input.parse_input_event(typed_key)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# The editor's text_changed handler can land a few frames after the key under load.
+	for _i in 30:
+		await get_tree().process_frame
+		if ide._is_dirty() and ide._studio_preview.disabled:
+			break
 	check(ide._is_dirty() and ide._studio_preview.disabled, "typing into the source requires saving before returning to TaskBoard")
 	var rewritten := ArcadeStudio.read_source().replace("moveLimit: 9", "moveLimit: 16").replace("'#.....'", "'#P....'")
 	ide._code.text = rewritten.replace("return true;", "return collected === total;").replace("Packet Run — Beta", "Packet Run 1.0")

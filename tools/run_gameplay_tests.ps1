@@ -42,7 +42,7 @@ New-Item -ItemType Directory -Path $qaPath, $outputPath -Force | Out-Null
 $buildIgnore = Join-Path $workspacePath 'build\.gdignore'
 if (-not (Test-Path -LiteralPath $buildIgnore)) { [IO.File]::WriteAllText($buildIgnore, '') }
 
-foreach ($entry in @('scripts', 'scenes', 'shaders', 'content', 'audio', 'tests', 'runtime', 'icon.svg')) {
+foreach ($entry in @('scripts', 'scenes', 'shaders', 'content', 'audio', 'tests', 'icon.svg')) {
     Copy-Item -LiteralPath (Join-Path $workspacePath $entry) -Destination $qaPath -Recurse
 }
 $projectText = [IO.File]::ReadAllText((Join-Path $workspacePath 'project.godot'))
@@ -50,6 +50,9 @@ $projectText = $projectText.Replace('config/name="Developer Life Simulator"', ('
 [IO.File]::WriteAllText((Join-Path $qaPath 'project.godot'), $projectText, [Text.UTF8Encoding]::new($false))
 $previousOutput = $env:CODIEN_QA_OUTPUT
 $env:CODIEN_QA_OUTPUT = $outputPath
+# The bundled Node and Git (~220 MB) are used in place rather than copied into every QA project.
+$previousRuntime = $env:DLS_RUNTIME_DIR
+$env:DLS_RUNTIME_DIR = Join-Path $workspacePath 'runtime'
 try {
     # The headless editor sometimes exits non-zero without printing an error (seen on fresh copies);
     # a second pass finishes the import. Script or import errors still fail on the spot.
@@ -91,6 +94,7 @@ try {
     Write-Host ('QA output: ' + $outputPath)
 } finally {
     $env:CODIEN_QA_OUTPUT = $previousOutput
+    $env:DLS_RUNTIME_DIR = $previousRuntime
     # Keep the isolated project and save for debugging; no player files are modified or deleted.
     Write-Host ('Isolated QA project: ' + $qaPath)
 }

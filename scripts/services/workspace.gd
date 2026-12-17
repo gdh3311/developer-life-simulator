@@ -46,7 +46,19 @@ const GIT_ALLOWED := ["status", "add", "commit", "switch", "checkout", "branch",
 	"rm", "mv", "cherry-pick", "revert", "reflog", "shortlog", "grep", "ls-files", "rev-parse", "config",
 	"help", "version", "clean", "describe", "whatchanged"]
 const GIT_BLOCKED_OPTS := ["--exec-path", "--git-dir", "--work-tree", "--upload-pack",
-	"--receive-pack", "--config-env", "--exec", "--global", "--system", "--file", "-f", "--namespace"]
+	"--receive-pack", "--config-env", "--exec", "--global", "--system", "--file", "-f", "--namespace",
+	# These run a program or write a file wherever they're pointed.
+	"--output", "--open-files-in-pager", "--ext-diff", "--strategy", "--web", "--info", "--man"]
+## Options blocked only for some subcommands (elsewhere the same letter means something harmless).
+const GIT_BLOCKED_FOR := {"rebase": ["-x"], "merge": ["-s"], "pull": ["-s"], "grep": ["-O"],
+	"push": ["-o", "--push-option"]}   # the push option is how teammates' automation passes the main guard
+## The only keys `git config` may set or read one of: the player's name and e-mail.
+const GIT_CONFIG_KEYS := ["user.name", "user.email"]
+const GIT_CONFIG_FLAGS := ["--list", "-l", "--get", "--local", "--unset"]
+## Passed on every player git command: repo-level settings that could start a program are ignored.
+## (Git drops -c settings when it starts receive-pack in the remote, so the server hook still runs.)
+const GIT_SAFE_CONFIG := ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.editor=false",
+	"-c", "sequence.editor=false", "-c", "core.sshCommand=false", "-c", "diff.external=", "-c", "credential.helper="]
 const GIT_INTERACTIVE := ["-i", "--interactive", "-p", "--patch", "--edit", "-e"]
 
 var root := ""
@@ -347,16 +359,23 @@ func check_git_args(args: Array) -> String:
 		return Game.L("'git %s' 명령은 이 회사 환경에서 사용할 수 없습니다.", "'git %s' is not available in this company environment.") % sub
 	if sub == "remote" and args.size() > 1 and String(args[1]) not in ["-v", "--verbose", "show"]:
 		return Game.L("원격 저장소 설정은 변경할 수 없습니다.", "You can't change the remote configuration.")
-	if sub == "config":
-		for a in args.slice(1):
-			var k := String(a)
-			if not (k.begins_with("user.") or k in ["--list", "-l", "--get", "--local"] or not k.begins_with("-") and args.find(a) > 1):
-				return Game.L("git config 는 user.name / user.email 만 바꿀 수 있습니다.", "git config can only change user.name / user.email.")
+	if sub == "config" and not _config_args_ok(args.slice(1)):
+		return Game.L("git config 는 user.name / user.email 만 바꿀 수 있습니다.", "git config can only change user.name / user.email.")
+	if sub == "help" and args.size() > 1 and String(args[1]).begins_with("-"):
+		return Game.L("git help 는 'git help <명령>' 형태만 지원합니다.", "Only 'git help <command>' is supported.")
 	for a in args:
 		var s := String(a)
 		var opt := s.get_slice("=", 0)
-		if opt in GIT_BLOCKED_OPTS:
+		if opt in GIT_BLOCKED_OPTS or opt in GIT_BLOCKED_FOR.get(sub, []) \
+				or opt.length() > 2 and not opt.begins_with("--") and opt.substr(0, 2) in GIT_BLOCKED_FOR.get(sub, []):
 			return Game.L("옵션 %s 은(는) 사용할 수 없습니다.", "Option %s is not allowed.") % opt
+		if "=" in s:
+			s = s.get_slice("=", 1)   # --template=C:/x: check the value as a path too
+		if s.length() > 3 and s[0] == "-" and s[1] != "-":
+			s = s.substr(2)   # a value glued to a short option: -FC:/x
+		for part in s.replace("\\", "/").split("/", false):
+			if is_git_dir_name(part):
+				return Game.L("Git 내부 폴더(.git)는 직접 다룰 수 없습니다.", "Git's own folder (.git) can't be used directly.")
 		if opt in GIT_INTERACTIVE and sub in ["add", "rebase", "commit", "checkout", "restore", "reset", "stash", "clean", "merge"]:
 			return Game.L("대화형 모드(%s)는 지원하지 않습니다. 파일 단위로 add 하거나 -m 을 사용하세요.", "Interactive mode (%s) is not supported. Add whole files or use -m.") % opt
 		if (s.length() > 2 and s[1] == ":" and (s[2] == "/" or s[2] == "\\")) or s.begins_with("\\\\"):
@@ -381,8 +400,25 @@ func git(args: Array, literal_paths := false) -> Dictionary:
 
 
 ## Used by Pork and AICode to inspect the working copy without reporting a player command.
+## Only key/value arguments for user.name / user.email, plus reading flags.
+func _config_args_ok(rest: Array) -> bool:
+	var plain: Array = []
+	for a in rest:
+		var k := String(a)
+		if k.begins_with("-"):
+			if k not in GIT_CONFIG_FLAGS:
+				return false
+		else:
+			plain.append(k)
+	if plain.is_empty():
+		return "--list" in rest or "-l" in rest
+	return String(plain[0]).to_lower() in GIT_CONFIG_KEYS and plain.size() <= 2
+
+
 func _working_git(args: Array, literal_paths := false) -> Dictionary:
-	var options := ["--literal-pathspecs"] if literal_paths else []
+	var no_hooks := root.path_join("no-hooks")
+	DirAccess.make_dir_recursive_absolute(no_hooks)
+	var options: Array = GIT_SAFE_CONFIG + ["-c", "core.hooksPath=" + no_hooks] + (["--literal-pathspecs"] if literal_paths else [])
 	var result := await _git_in(repo, options + args, 20.0)
 	result["out"] = virtualize(result["out"])
 	result["err"] = virtualize(result["err"])
@@ -606,11 +642,23 @@ func ci_run(sha: String, hidden_tests: Dictionary) -> Dictionary:
 
 # --- Files ------------------------------------------------------------------
 
-## Resolves a path relative to the repo; returns "" if it escapes the repo.
+## Resolves a path relative to the repo; returns "" if it escapes the repo or reaches into Git's own
+## folder (.git/config and .git/hooks can make git run programs outside the sandbox).
 func resolve(rel: String) -> String:
 	rel = devirtualize(rel)
 	var full := repo.path_join(rel).simplify_path()
-	return full if full == repo or full.begins_with(repo + "/") else ""
+	if not (full == repo or full.begins_with(repo + "/")):
+		return ""
+	for part in full.substr(repo.length()).replace("\\", "/").split("/", false):
+		if is_git_dir_name(part):
+			return ""
+	return full
+
+
+## ".git" as Windows also accepts it: any case, trailing dots or spaces, or the 8.3 short name.
+static func is_git_dir_name(part: String) -> bool:
+	var p := part.to_lower().rstrip(". ")
+	return p == ".git" or p == "git~1"
 
 
 func read_file(rel: String) -> String:

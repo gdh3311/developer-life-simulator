@@ -59,8 +59,14 @@
 
 ## 한계와 남은 일
 
-- **Git은 아직 격리하지 않는다.** 게임이 만든 명령만 실행되고(`check_git_args`), 훅 경로·전역 설정은 이미 게임 폴더로 고정돼 있다. 플레이어가 Git에 임의 실행 경로를 넘길 수 없게 막는 목록(`GIT_BLOCKED_OPTS`)이 있다. 출시 전 Git 하위 프로세스(자격 증명 도우미, 편집기)가 호출되지 않는지 다시 확인한다.
+- **Git은 격리 밖에서 실행된다.** 대신 Git이 다른 프로그램을 띄울 길을 막았다(2026-12-16).
+  - 게임 안 편집기·터미널은 `.git` 폴더에 닿지 못한다(`.GIT.`, `GIT~1` 같은 Windows 변형 포함).
+  - `git config`는 `user.name`, `user.email`만 다룬다. 이전에는 `--local core.fsmonitor <프로그램>`이 통과했다.
+  - 프로그램을 실행하거나 밖에 쓰는 옵션(`grep -O`, `rebase -x`/`--exec`, `merge -s`, `help --web`, `--output`)을 거부하고, `--template=C:/…`처럼 `=` 뒤에 붙은 경로도 검사한다.
+  - 모든 플레이어 Git 명령에 `-c`로 훅 경로(빈 폴더)·fsmonitor·pager·편집기·자격 증명 도우미를 끈다. Git은 원격의 receive-pack을 띄울 때 `-c` 설정을 넘기지 않으므로 서버 쪽 main 보호 훅은 그대로 돈다.
+  - `push -o`는 동료 자동화가 main 보호를 통과하는 표시라서 플레이어에게는 막았다.
 - **작업 폴더 경로 자체에는 사용자 이름이 들어 있다**(`C:\Users\<이름>\AppData\…`). 플레이어 코드는 `process.cwd()`로 이를 볼 수 있다. 화면에 보이는 출력은 이미 가상 경로로 바꾼다(`Workspace.virtualize`).
-- **런타임 동봉은 아직이다.** `runtime.gd`는 `runtime/node/node.exe`, `runtime/git/cmd/git.exe`가 있으면 그것을 쓰고, 없으면 개발 중에만 시스템 설치본을 쓴다. 동봉할 Node·Git 배포본을 내려받아 넣는 일(버전, 라이선스 고지, 크기)은 다음 단계다. 동봉 Node가 23.5 이상이면 플래그 이름이 `--permission`, `--test-isolation=none`으로 바뀌므로 `runtime.gd`에서 버전을 보고 고른다. Node 25 이상의 `--allow-net`이 있으면 네트워크도 두 층으로 막을 수 있다.
+- **런타임 동봉(2026-12-16).** Node.js 26.15.0 LTS(`node.exe`만, 96MB)와 MinGit 2.56.1(123MB)을 `runtime/`에 둔다. 저장소에는 넣지 않고 `tools/runtime/fetch.ps1`이 고정된 SHA-256으로 확인하며 받는다. `runtime.gd`는 Node 버전을 보고 옛 플래그를 새 이름(`--permission`, `--test-isolation=none`)으로 바꾼다. Node 26의 권한 모드는 네트워크도 기본으로 막으므로 네트워크도 두 층이 됐다. 라이선스는 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md).
+- **설치 위치.** 격리 도우미는 Node 폴더에 AppContainer 읽기 권한을 준다. `Program Files`에 설치되면 관리자 권한이 필요하므로, 설치 프로그램(또는 Steam 설치 폴더)에서 미리 부여할지 M10에서 정한다.
 - **Windows 전용.** 다른 플랫폼은 출시 범위가 아니다(`sandbox_exe()`가 빈 값이면 격리 없이 실행).
 - **출시용 도우미.** 지금은 .NET Framework로 빌드한다(Windows 10 1903 이상·11에 기본 포함). 서명된 실행 파일로 바꿀지는 M10에서 정한다.

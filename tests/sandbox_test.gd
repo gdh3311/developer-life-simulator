@@ -32,6 +32,11 @@ func _run() -> void:
 	Game.reset_state()
 	check((await Workspace.prepare()).get("ok", false), "mounted isolated real Git workspace")
 	check(OS.get_name() != "Windows" or Runtime.sandboxed(), "the sandbox helper is used on Windows")
+	if Runtime.bundled("node/node.exe") != "":
+		check(Runtime.node() == Runtime.bundled("node/node.exe"), "the bundled node is used (%s)" % Runtime.node())
+		check(Runtime.node_major() == Runtime.NODE_VERSION.to_int(), "bundled node is v%d" % Runtime.node_major())
+	if Runtime.bundled("git/cmd/git.exe") != "":
+		check(Runtime.git() == Runtime.bundled("git/cmd/git.exe"), "the bundled git is used (%s)" % Runtime.git())
 	if Runtime.sandboxed():
 		for p in [11873, 21873, 31873]:
 			if _server.listen(p, "127.0.0.1") == OK:
@@ -40,6 +45,7 @@ func _run() -> void:
 		check(_port != 0, "a local listener for the network probe")
 		await _probes()
 		await _runaway()
+	await _git_guards()
 	await _recovers()
 	_server.stop()
 	print("SANDBOX_QA: %d checks, %d failures" % [_checks, _failures])
@@ -149,6 +155,65 @@ func _runaway() -> void:
 	var memory: Dictionary = await Workspace.run_tests("", false)
 	check(not memory.get("ok", true), "a memory bomb fails instead of taking the machine down")
 	_remove_test("zz_memory.test.ts")
+
+
+## Git runs outside the sandbox, so nothing the player types or edits may make it start a program.
+func _git_guards() -> void:
+	var blocked := [
+		["config", "--local", "core.fsmonitor", "calc.exe"],
+		["config", "core.hooksPath", "hooks"],
+		["config", "alias.x", "!calc"],
+		["config", "include.path", "x"],
+		["grep", "-Ocalc", "x"],
+		["grep", "--open-files-in-pager=calc", "x"],
+		["rebase", "-x", "calc", "main"],
+		["rebase", "--exec=calc", "main"],
+		["diff", "--output=C:/Users/x.txt"],
+		["log", "--output", "C:/x.txt"],
+		["commit", "-FC:/Windows/win.ini"],
+		["commit", "--template=C:/Windows/win.ini"],
+		["merge", "-s", "calc", "main"],
+		["help", "--web", "log"],
+		["push", "-o", "nexora-bot", "origin", "main"],
+		["add", ".git/config"],
+		["add", ".GIT/config"],
+	]
+	for args in blocked:
+		check(Workspace.check_git_args(args) != "", "blocked: git " + " ".join(args))
+	var allowed := [
+		["status", "-sb"], ["commit", "-m", "fix: guard refunds"], ["log", "--oneline", "-5"],
+		["diff", "-w", "main"], ["grep", "-i", "refund"], ["config", "user.name", "Kim"],
+		["config", "--get", "user.email"], ["config", "--list"], ["push", "-u", "origin", "feature/x"],
+		["merge", "--no-ff", "main"], ["add", "src/.gitignore"], ["help", "commit"],
+	]
+	for args in allowed:
+		check(Workspace.check_git_args(args) == "", "allowed: git " + " ".join(args))
+	for rel in [".git/config", ".git/hooks/pre-commit", ".GIT./hooks/x", "GIT~1/config", "src/../.git/HEAD"]:
+		check(Workspace.resolve(rel) == "", "the editor can't reach " + rel)
+	check(not Workspace.write_file(".git/hooks/pre-commit", "#!/bin/sh\n"), "write_file refuses .git")
+
+	# Even a hook already sitting in .git/hooks (planted some other way) never runs for the player.
+	var marker := _outside().path_join("hook_ran.txt")
+	DirAccess.make_dir_recursive_absolute(_outside())
+	DirAccess.remove_absolute(marker)
+	var hook := FileAccess.open(Workspace.repo.path_join(".git/hooks/pre-commit"), FileAccess.WRITE)
+	hook.store_string("#!/bin/sh\necho ran > '%s'\n" % marker)
+	hook.close()
+	await Workspace.git(["config", "user.name", "Sandbox QA"])
+	await Workspace.git(["config", "user.email", "qa@example.test"])
+	await Workspace.git(["switch", "-c", "sandbox/hook-check"])
+	Workspace.write_file("notes.txt", "hook check\n")
+	await Workspace.git(["add", "notes.txt"])
+	var c: Dictionary = await Workspace.git(["commit", "-m", "chore: hook check"])
+	if int(c.get("code", 1)) != 0:
+		print("SANDBOX_DEBUG commit: ", c)
+	check(int(c.get("code", 1)) == 0, "the commit itself works")
+	check(not FileAccess.file_exists(marker), "a planted pre-commit hook did not run")
+	DirAccess.remove_absolute(Workspace.repo.path_join(".git/hooks/pre-commit"))
+	# The server-side guard on main still runs (Git drops -c settings for the remote).
+	var p: Dictionary = await Workspace.git(["push", "origin", "HEAD:main"])
+	check(int(p.get("code", 0)) != 0, "pushing to main is still refused by the server hook")
+	await Workspace.git(["switch", "main"])
 
 
 func _recovers() -> void:
