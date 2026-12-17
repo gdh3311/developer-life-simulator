@@ -1,6 +1,8 @@
 extends ScrollContainer
 ## Dashboard: career profile, work stats, team relationships, progress and settings.
 
+const ReportBundle := preload("res://scripts/services/report_bundle.gd")
+const BuildInfo := preload("res://scripts/services/build_info.gd")
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const Icon := preload("res://scripts/ui/icon.gd")
 const DeskItems := preload("res://scripts/room/desk_items.gd")
@@ -341,6 +343,21 @@ func _render() -> void:
 		sv.add_child(vrow)
 	sv.add_child(UITheme.label(Game.L("이미 받은 메시지는 두 언어로 저장되어 바로 바뀝니다. 회사 저장소의 코드 언어는 처음 만들 때 정해집니다.",
 		"Messages switch instantly. The company repo's code language is fixed when it is created."), 11, UITheme.MUTED))
+
+	var rrow := UITheme.hbox(10)
+	var report := UITheme.button(Game.L("문제 보고 파일 만들기", "Make a bug report file"))
+	report.name = "ReportBundle"
+	var report_note := UITheme.label(Game.L("빌드 번호, 로그, 저장 사본을 바탕 화면의 zip 하나로 모읍니다. 실제 경로와 사용자 이름은 지웁니다. 아무것도 전송하지 않습니다.",
+		"Puts the build number, logs and a save copy into one zip on the desktop, without your real paths or user name. Nothing is sent."), 11, UITheme.MUTED)
+	report.pressed.connect(func() -> void:
+		var r := ReportBundle.make()
+		report_note.text = r["message"]
+		if r["ok"]:
+			OS.shell_show_in_file_manager(r["path"]))
+	rrow.add_child(report)
+	rrow.add_child(report_note)
+	sv.add_child(rrow)
+	sv.add_child(UITheme.label(BuildInfo.label(), 11, UITheme.MUTED))
 
 	var reset := UITheme.button((Game.L("슬롯 %d의 저장과 저장소를 보관하고 다시 시작할까요? (수동 복구만 가능)", "Archive slot %d and its repo, then restart? (Manual recovery only)") if _confirm else Game.L("슬롯 %d 처음부터 다시 시작", "Start slot %d over")) % Workspace.slot, "danger" if _confirm else "default")
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

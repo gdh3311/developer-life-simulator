@@ -25,6 +25,7 @@ var SAVE_PATH: String:
 const SETTINGS_PATH := "user://settings.json"
 const AI_DAILY_TOKENS := 1000
 const SaveStore := preload("res://scripts/services/save_store.gd")
+const BuildInfo := preload("res://scripts/services/build_info.gd")
 const Chapters := preload("res://scripts/story/chapters.gd")
 
 const NPCS := {
@@ -79,6 +80,7 @@ func reset_state() -> void:
 func _default_state() -> Dictionary:
 	return {
 		"save_version": SaveStore.VERSION,
+		"build": "",
 		"workspace_checkpoint": {},
 		"request_lab": {"opened": false, "evidence": false, "plan": [], "runs": [], "latest": {}},
 		"day": 1, "minutes": DAY_START, "rank": 0, "day_done": false,
@@ -268,6 +270,7 @@ func _save() -> bool:
 	if not _saving_enabled or not DirAccess.dir_exists_absolute(Workspace.root):
 		return false
 	state["save_slot"] = Workspace.slot
+	state["build"] = BuildInfo.label()   # which build last wrote this save (bug reports)
 	if Workspace.is_ready and not Workspace._snap.is_empty():
 		state["workspace_checkpoint"] = {"head": Workspace._snap["head"], "branch": Workspace._snap["branch"], "remote_main": Workspace._snap["remote"].get("main", "")}
 	if Slots.revision(SAVE_PATH) != _revision or not SaveStore.write(SAVE_PATH, state, _default_state()):

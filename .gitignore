@@ -16,3 +16,4 @@ Thumbs.db
 # Bundled Node.js and MinGit (tools/runtime/fetch.ps1 downloads and verifies them)
 /runtime/node/
 /runtime/git/
+/build.json

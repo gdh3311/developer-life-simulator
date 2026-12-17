@@ -3,6 +3,8 @@ extends Control
 ## The in-game OS renders into a 2x supersampled SubViewport shown on the monitor.
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const BuildInfo := preload("res://scripts/services/build_info.gd")
+const SmokeCheck := preload("res://scripts/services/smoke_check.gd")
 const Desktop := preload("res://scripts/desktop/desktop.gd")
 const Room := preload("res://scripts/room/room.gd")
 const DeskItems := preload("res://scripts/room/desk_items.gd")
@@ -43,6 +45,9 @@ var _git_label: Label
 
 
 func _ready() -> void:
+	if SmokeCheck.requested():
+		SmokeCheck.run.call_deferred(get_tree())
+		return
 	theme = UITheme.build()
 	var bg := ColorRect.new()
 	bg.color = Color("07080b")
@@ -80,9 +85,24 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
+	add_child(_build_label())
 	_rig.pivot_offset = _screen_center()
 	_apply_view("desk", true)
 	_power_on()
+
+
+## The build number, dim in the bottom-right corner, so screenshots in bug reports carry it.
+func _build_label() -> Label:
+	var l := Label.new()
+	l.name = "BuildLabel"
+	l.text = BuildInfo.label()
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.28))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	return l
 
 
 func _notification(what: int) -> void:

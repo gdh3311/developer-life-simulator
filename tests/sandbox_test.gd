@@ -5,6 +5,8 @@ extends Node
 ## game must recover afterwards (infinite loop, runaway output, then a normal green run).
 
 const Runtime := preload("res://scripts/services/runtime.gd")
+const ReportBundle := preload("res://scripts/services/report_bundle.gd")
+const BuildInfo := preload("res://scripts/services/build_info.gd")
 const PROBES := ["read_outside", "write_outside", "write_remote", "child_process", "list_users", "network", "env"]
 var _checks := 0
 var _failures := 0
@@ -46,6 +48,7 @@ func _run() -> void:
 		await _probes()
 		await _runaway()
 	await _git_guards()
+	_report_scrub()
 	await _recovers()
 	_server.stop()
 	print("SANDBOX_QA: %d checks, %d failures" % [_checks, _failures])
@@ -214,6 +217,19 @@ func _git_guards() -> void:
 	var p: Dictionary = await Workspace.git(["push", "origin", "HEAD:main"])
 	check(int(p.get("code", 0)) != 0, "pushing to main is still refused by the server hook")
 	await Workspace.git(["switch", "main"])
+
+
+## The bug-report bundle (ReportBundle) must not carry the player's real paths or account name.
+func _report_scrub() -> void:
+	var home := OS.get_environment("USERPROFILE")
+	var user := OS.get_environment("USERNAME")
+	var sample := "open %s\\AppData\\x.log; %s/Desktop; json \"%s\"; user %s; data %s" % [home, home.replace("\\", "/"),
+		home.replace("\\", "\\\\"), user, OS.get_user_data_dir()]
+	var clean := ReportBundle.scrub(sample)
+	check(home == "" or not home in clean and not home.replace("\\", "/") in clean, "report scrub removes the home folder (%s)" % clean)
+	check(user.length() < 2 or not user in clean, "report scrub removes the account name")
+	check(ReportBundle.about().contains(BuildInfo.label()), "the report names the build (%s)" % BuildInfo.label())
+	check(Game.state.has("build"), "saves carry a build field")
 
 
 func _recovers() -> void:
